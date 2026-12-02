@@ -6,6 +6,7 @@ import { UI_PREF_BOOTSTRAP_SCRIPT } from '@/lib/uiPreferences';
 import './globals.css';
 
 import Script from "next/script";
+import { MatrixTelemetryProvider } from '../shared/matrix-telemetry/react/MatrixTelemetryProvider';
 const SITE_TITLE =
   'USDFirm (usdfirm.com) | 美元稳定币底层发行协议与储备金透明度公示';
 const SITE_DESC =
@@ -53,15 +54,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN" className="dark" suppressHydrationWarning>
+    <html lang="zh-CN" className="dark" data-matrix-theme-ui="custom" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{ __html: UI_PREF_BOOTSTRAP_SCRIPT }}
         />
       </head>
       <body className="bg-[#111215] text-[#F4F4F6] antialiased selection:bg-[#00DC6D]/25 selection:text-white">
+        <Script id="shinemight-matrix-rating" src="/matrix-rating.js" data-project-id="usdfirm" data-app-name="USDFirm" data-app-name-en="USDFirm" data-domain="usdfirm.com" data-bu="BU-02" data-app-version="1.0.0" data-firewall-zone="FIREWALL_ZONE_B_STABLECOIN_MINT" strategy="afterInteractive" />
+        <Script id="shinemight-matrix-notifications" src="/matrix-notifications.js" data-project-id="usdfirm" data-app-name="USDFirm" data-app-name-en="USDFirm" data-domain="usdfirm.com" data-bu="BU-02" data-firewall-zone="FIREWALL_ZONE_B_STABLECOIN_MINT" strategy="afterInteractive" />
         <Script id="shinemight-matrix-auth" src="/matrix-qr-auth.js" data-project-id="usdfirm" data-app-name="USDFirm" data-app-name-en="USDFirm" data-domain="usdfirm.com" data-firewall-zone="FIREWALL_ZONE_B_STABLECOIN_MINT" data-auth-origin="https://auth.shinemight.com" strategy="afterInteractive" />
-        <Script id="shinemight-matrix-theme" src="/matrix-theme.js" data-default-palette="dark" strategy="beforeInteractive" />
+        <Script id="shinemight-matrix-theme" src="/matrix-theme.js" data-default-palette="black" data-default-accent="blue" strategy="beforeInteractive" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
@@ -72,6 +75,7 @@ export default function RootLayout({
             {children}
           </MatrixNativeShell>
         </UsdfirmLocaleProvider>
+              <MatrixTelemetryProvider site="usdfirm" bu="BU-02" cabinMode="ISOLATED_CABIN" cabinId="usdfirm" lang="zh" />
       </body>
     </html>
   );
