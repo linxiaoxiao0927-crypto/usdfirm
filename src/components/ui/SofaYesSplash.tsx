@@ -80,7 +80,7 @@ export function SofaYesSplash({ appLabel = 'USDFirm' }: { appLabel?: string }) {
         <img
           src={logoSrc}
           alt="SofaYes"
-          className="w-44 h-28 object-contain"
+          className="w-44 h-28 object-contain brightness-0 dark:invert"
           decoding="async"
         />
         <span className="text-[11px] font-mono tracking-[0.26em] uppercase text-[#00DC6D]/80">

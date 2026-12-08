@@ -35,151 +35,109 @@ const ROOT = path.resolve(
     : path.resolve(HERE, '../..')
 );
 
-/* ------------------------------ 9 Matrix Palettes ------------------------------ */
+/* ------------------------------ 3 Pure Neutral Surfaces & 6 Calibrated Accents ------------------------------ */
 const MATRIX_PALETTES = {
+  light: {
+    isDark: false,
+    bgPrimary: '#F5F5F7',
+    bgSecondary: '#FFFFFF',
+    bgTertiary: '#EAEAEE',
+    bgActive: '#DFDFE5',
+    textPrimary: '#000000',
+    textSecondary: '#4B4B52',
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    glassBg: 'rgba(255, 255, 255, 0.90)',
+    glassBorder: 'rgba(0, 0, 0, 0.08)',
+    inputBg: 'rgba(0, 0, 0, 0.05)',
+  },
   black: {
     isDark: true,
     bgPrimary: '#000000',
     bgSecondary: '#121214',
     bgTertiary: '#1C1C1E',
-    bgActive: '#26272B',
+    bgActive: '#27272A',
     textPrimary: '#FFFFFF',
     textSecondary: '#A1A1AA',
-    accent: '#10B981',
-    accentHover: '#34D399',
-    accentSoft: 'rgba(16, 185, 129, 0.16)',
     borderColor: 'rgba(255, 255, 255, 0.10)',
     glassBg: 'rgba(18, 18, 20, 0.88)',
     glassBorder: 'rgba(255, 255, 255, 0.10)',
     inputBg: 'rgba(255, 255, 255, 0.08)',
   },
-  dark: {
-    isDark: true,
-    bgPrimary: '#090A0F',
-    bgSecondary: '#12141C',
-    bgTertiary: '#1B1E2B',
-    bgActive: '#25293A',
-    textPrimary: '#F8FAFC',
-    textSecondary: '#94A3B8',
-    accent: '#10B981',
-    accentHover: '#34D399',
-    accentSoft: 'rgba(16, 185, 129, 0.15)',
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-    glassBg: 'rgba(18, 20, 28, 0.84)',
-    glassBorder: 'rgba(255, 255, 255, 0.08)',
-    inputBg: 'rgba(255, 255, 255, 0.075)',
-  },
-  light: {
-    isDark: false,
-    bgPrimary: '#F3F4F8',
-    bgSecondary: '#FFFFFF',
-    bgTertiary: '#E8EAF0',
-    bgActive: '#DCE0EA',
-    textPrimary: '#090D16',
-    textSecondary: '#475569',
-    accent: '#0A84FF',
-    accentHover: '#0070E0',
-    accentSoft: 'rgba(10, 132, 255, 0.12)',
-    borderColor: 'rgba(15, 23, 42, 0.08)',
-    glassBg: 'rgba(255, 255, 255, 0.88)',
-    glassBorder: 'rgba(15, 23, 42, 0.08)',
-    inputBg: 'rgba(15, 23, 42, 0.055)',
-  },
   gray: {
     isDark: true,
-    bgPrimary: '#181A20',
-    bgSecondary: '#22252E',
-    bgTertiary: '#2C303C',
-    bgActive: '#363B4A',
-    textPrimary: '#F9FAFB',
-    textSecondary: '#CBD5E1',
-    accent: '#38BDF8',
-    accentHover: '#7DD3FC',
-    accentSoft: 'rgba(56, 189, 248, 0.16)',
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    glassBg: 'rgba(34, 37, 46, 0.84)',
-    glassBorder: 'rgba(255, 255, 255, 0.09)',
-    inputBg: 'rgba(255, 255, 255, 0.08)',
+    bgPrimary: '#1C1C1E',
+    bgSecondary: '#262629',
+    bgTertiary: '#323236',
+    bgActive: '#3E3E43',
+    textPrimary: '#FFFFFF',
+    textSecondary: '#B4B4BC',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    glassBg: 'rgba(38, 38, 41, 0.88)',
+    glassBorder: 'rgba(255, 255, 255, 0.10)',
+    inputBg: 'rgba(255, 255, 255, 0.09)',
   },
-  teal: {
-    isDark: true,
-    bgPrimary: '#061518',
-    bgSecondary: '#0C2227',
-    bgTertiary: '#133138',
-    bgActive: '#1B4049',
-    textPrimary: '#ECFEFF',
-    textSecondary: '#99F6E4',
-    accent: '#2DD4BF',
-    accentHover: '#5EEAD4',
-    accentSoft: 'rgba(45, 212, 191, 0.16)',
-    borderColor: 'rgba(45, 212, 191, 0.12)',
-    glassBg: 'rgba(12, 34, 39, 0.84)',
-    glassBorder: 'rgba(45, 212, 191, 0.14)',
-    inputBg: 'rgba(45, 212, 191, 0.08)',
+};
+
+const MATRIX_ACCENTS = {
+  blue: {
+    accent: '#007AFF',
+    hover: '#0066D6',
+    textLight: '#0062CC',
+    textDark: '#409CFF',
+    soft: 'rgba(0, 122, 255, 0.14)',
+    lightHex: '#3B82F6',
+    darkHex: '#005EC4',
+    secondary: '#06B6D4',
   },
-  purple: {
-    isDark: true,
-    bgPrimary: '#0E081A',
-    bgSecondary: '#18102B',
-    bgTertiary: '#23183E',
-    bgActive: '#2F2152',
-    textPrimary: '#FAF5FF',
-    textSecondary: '#D8B4FE',
-    accent: '#C084FC',
-    accentHover: '#D8B4FE',
-    accentSoft: 'rgba(192, 132, 252, 0.16)',
-    borderColor: 'rgba(192, 132, 252, 0.12)',
-    glassBg: 'rgba(24, 16, 43, 0.84)',
-    glassBorder: 'rgba(192, 132, 252, 0.14)',
-    inputBg: 'rgba(192, 132, 252, 0.08)',
+  green: {
+    accent: '#059669',
+    hover: '#047857',
+    textLight: '#047857',
+    textDark: '#34D399',
+    soft: 'rgba(5, 150, 105, 0.14)',
+    lightHex: '#10B981',
+    darkHex: '#047857',
+    secondary: '#10B981',
   },
   orange: {
-    isDark: true,
-    bgPrimary: '#170B05',
-    bgSecondary: '#24130A',
-    bgTertiary: '#331B0F',
-    bgActive: '#422415',
-    textPrimary: '#FFF7ED',
-    textSecondary: '#FDBA74',
-    accent: '#FB923C',
-    accentHover: '#FDBA74',
-    accentSoft: 'rgba(251, 146, 60, 0.16)',
-    borderColor: 'rgba(251, 146, 60, 0.12)',
-    glassBg: 'rgba(36, 19, 10, 0.84)',
-    glassBorder: 'rgba(251, 146, 60, 0.14)',
-    inputBg: 'rgba(251, 146, 60, 0.08)',
+    accent: '#EA580C',
+    hover: '#C2410C',
+    textLight: '#C2410C',
+    textDark: '#FB923C',
+    soft: 'rgba(234, 88, 12, 0.14)',
+    lightHex: '#F97316',
+    darkHex: '#C2410C',
+    secondary: '#F59E0B',
   },
   red: {
-    isDark: true,
-    bgPrimary: '#18060A',
-    bgSecondary: '#260C12',
-    bgTertiary: '#36121B',
-    bgActive: '#471925',
-    textPrimary: '#FFF1F2',
-    textSecondary: '#FDA4AF',
-    accent: '#FB7185',
-    accentHover: '#FDA4AF',
-    accentSoft: 'rgba(251, 113, 133, 0.16)',
-    borderColor: 'rgba(251, 113, 133, 0.12)',
-    glassBg: 'rgba(38, 12, 18, 0.84)',
-    glassBorder: 'rgba(251, 113, 133, 0.14)',
-    inputBg: 'rgba(251, 113, 133, 0.08)',
+    accent: '#DC2626',
+    hover: '#B91C1C',
+    textLight: '#B91C1C',
+    textDark: '#F87171',
+    soft: 'rgba(220, 38, 38, 0.14)',
+    lightHex: '#EF4444',
+    darkHex: '#B91C1C',
+    secondary: '#F97316',
   },
-  yellow: {
-    isDark: true,
-    bgPrimary: '#151104',
-    bgSecondary: '#221C08',
-    bgTertiary: '#31280D',
-    bgActive: '#403412',
-    textPrimary: '#FEFCE8',
-    textSecondary: '#FDE047',
-    accent: '#FACC15',
-    accentHover: '#FDE047',
-    accentSoft: 'rgba(250, 204, 21, 0.16)',
-    borderColor: 'rgba(250, 204, 21, 0.12)',
-    glassBg: 'rgba(34, 28, 8, 0.84)',
-    glassBorder: 'rgba(250, 204, 21, 0.14)',
-    inputBg: 'rgba(250, 204, 21, 0.08)',
+  purple: {
+    accent: '#7C3AED',
+    hover: '#6D28D9',
+    textLight: '#6D28D9',
+    textDark: '#A78BFA',
+    soft: 'rgba(124, 58, 237, 0.14)',
+    lightHex: '#8B5CF6',
+    darkHex: '#6D28D9',
+    secondary: '#EC4899',
+  },
+  amber: {
+    accent: '#B45309',
+    hover: '#92400E',
+    textLight: '#B45309',
+    textDark: '#FBBF24',
+    soft: 'rgba(180, 83, 9, 0.14)',
+    lightHex: '#D97706',
+    darkHex: '#92400E',
+    secondary: '#F59E0B',
   },
 };
 
@@ -291,17 +249,17 @@ function darkValueForLightAuthored(group, lab) {
   }
   return oklabToHex({ L: clamp(1.12 - lab.L, 0.16, 0.96), a: lab.a * 0.6, b: lab.b * 0.6 });
 }
-function tintedDarkValueFor(group, hex, lab) {
+function grayNeutralValueFor(group, lab) {
   if (group !== 'bg') return null;
   const band = bgBandDark(lab.L);
   if (!band) return null;
-  return `color-mix(in oklab, ${hex} 45%, var(--bg-${band}))`;
+  return `var(--bg-${band})`;
 }
 
 /* ------------------------------ Project Auto-Detection ------------------------------ */
 const SKIP_DIRS = new Set([
   'node_modules', '.next', 'dist', 'build', 'out', 'ios', 'android', '.git', '.vercel',
-  'coverage', '__pycache__', '.venv', 'venv', 'iOS26', 'sofayes-admin', 'dezi-os',
+  'coverage', '__pycache__', '.venv', 'venv', 'iOS26', 'sofayes-admin',
 ]);
 
 function readConfig() {
@@ -375,16 +333,17 @@ const PROP_GROUP = {
 };
 const PROPS_ALT = 'bg|text|border(?:-[xytblrse])?|divide(?:-[xy])?|ring|outline|fill|stroke|placeholder|caret|decoration|accent|from|via|to';
 
+const VARIANT_ATOM = '(?:[a-z0-9-]{1,16}|\\[&(?:_|>)[a-z][a-z0-9-]{0,12}\\])';
 const HEX_CLASS_RE = new RegExp(
-  `(?<![\\w\\-\\[\\]#/:.])((?:[a-z0-9-]+:)*)(!?)(${PROPS_ALT})-\\[#([0-9A-Fa-f]{3,8})\\](?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]])`,
+  `(?<![\\w\\-\\[\\]#/:.])((?:${VARIANT_ATOM}:){0,3})(!?)(${PROPS_ALT})-\\[#([0-9A-Fa-f]{3,8})\\](?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]])`,
   'g'
 );
 const TW_NEUTRAL_RE = new RegExp(
-  `(?<![\\w\\-\\[\\]#/:.])((?:[a-z0-9-]+:)*)(!?)(${PROPS_ALT})-(white|black|(?:${NEUTRAL_SCALES.join('|')})-(?:50|100|200|300|400|500|600|700|800|900|950))(?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]/])`,
+  `(?<![\\w\\-\\[\\]#/:.])((?:${VARIANT_ATOM}:){0,3})(!?)(${PROPS_ALT})-(white|black|(?:${NEUTRAL_SCALES.join('|')})-(?:50|100|200|300|400|500|600|700|800|900|950))(?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]/])`,
   'g'
 );
 const HUE_FG_RE = new RegExp(
-  `(?<![\\w\\-\\[\\]#/:.])((?:[a-z0-9-]+:)*)(!?)(text|fill|stroke|placeholder|decoration|caret)-(${HUES.join('|')})-(50|100|200|300|400|500|600|700|800|900)(?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]/])`,
+  `(?<![\\w\\-\\[\\]#/:.])((?:${VARIANT_ATOM}:){0,3})(!?)(text|fill|stroke|placeholder|decoration|caret)-(${HUES.join('|')})-(50|100|200|300|400|500|600|700|800|900)(?:\\/(\\[?[0-9.]+%?\\]?))?(!?)(?![\\w\\-\\[\\]/])`,
   'g'
 );
 const BLACK_ALPHA_RE =
@@ -414,9 +373,15 @@ const SUPPORTED_VARIANTS = new Set([
 ]);
 const BREAKPOINTS = { sm: '40rem', md: '48rem', lg: '64rem', xl: '80rem', '2xl': '96rem' };
 
+const DESC_VARIANT_RE = /^\[&(_|>)([a-z][a-z0-9-]*)\]$/;
+function isSupportedVariant(v) {
+  return SUPPORTED_VARIANTS.has(v) || DESC_VARIANT_RE.test(v);
+}
+
 function buildSelector(baseSel, variants, prefixRoot) {
   let sel = baseSel;
   const medias = [];
+  const descSuffixes = [];
   let pseudoEl = '';
   let hasDark = false;
   let hasGroupHover = false;
@@ -438,7 +403,14 @@ function buildSelector(baseSel, variants, prefixRoot) {
       case 'dark': hasDark = true; break;
       case 'max-sm': medias.push('(max-width: 39.999rem)'); break;
       case 'max-md': medias.push('(max-width: 47.999rem)'); break;
-      default: if (BREAKPOINTS[v]) medias.push(`(min-width: ${BREAKPOINTS[v]})`);
+      default: {
+        const dm = v.match(DESC_VARIANT_RE);
+        if (dm) {
+          descSuffixes.push(dm[1] === '>' ? ` > ${dm[2]}` : ` ${dm[2]}`);
+        } else if (BREAKPOINTS[v]) {
+          medias.push(`(min-width: ${BREAKPOINTS[v]})`);
+        }
+      }
     }
   }
   if (hasGroupHover) {
@@ -449,7 +421,7 @@ function buildSelector(baseSel, variants, prefixRoot) {
   } else if (hasDark) {
     sel = `${sel}:where(.dark, .dark *)`;
   }
-  return { sel: sel + pseudoEl, medias };
+  return { sel: sel + pseudoEl + descSuffixes.join(''), medias };
 }
 
 function declsFor(prop, value, important, twMode) {
@@ -533,11 +505,27 @@ function hexToRgbTriplet(hex) {
 }
 
 function emitPaletteBlocks(lines) {
+  const defA = MATRIX_ACCENTS.blue;
   lines.push('/* ═══════════════════════════════════════════════════════════════════════════');
-  lines.push(' * ShineMight OS · 9-Palette Full-Matrix Theme Engine (统一语义与 --sm-* 桥接)');
+  lines.push(' * ShineMight OS · 3 Pure Neutral Surfaces × 6 Calibrated Accents Engine v4');
   lines.push(' * ═══════════════════════════════════════════════════════════════════════════ */');
+  lines.push(':root {');
+  lines.push(`  --accent: ${defA.accent};`);
+  lines.push(`  --accent-hover: ${defA.hover};`);
+  lines.push('  --accent-fg: #FFFFFF;');
+  lines.push(`  --accent-text: ${defA.textDark};`);
+  lines.push(`  --accent-soft: ${defA.soft};`);
+  lines.push(`  --sm-accent: ${defA.accent};`);
+  lines.push(`  --sm-accent-hover: ${defA.hover};`);
+  lines.push(`  --sm-accent-soft: ${defA.soft};`);
+  lines.push(`  --dezi-accent: ${defA.accent};`);
+  lines.push(`  --dezi-accent-light: ${defA.lightHex};`);
+  lines.push(`  --dezi-accent-dark: ${defA.darkHex};`);
+  lines.push(`  --dezi-accent-secondary: ${defA.secondary};`);
+  lines.push('  --color-accent: var(--accent-text);');
+  lines.push('}');
   for (const [id, p] of Object.entries(MATRIX_PALETTES)) {
-    lines.push(`html:root[data-matrix-palette="${id}"] {`);
+    lines.push(`html:root[data-matrix-palette="${id}"], html:root[data-matrix-surface="${id}"] {`);
     lines.push(`  color-scheme: ${p.isDark ? 'dark' : 'light'};`);
     lines.push(`  --bg-primary: ${p.bgPrimary};`);
     lines.push(`  --bg-secondary: ${p.bgSecondary};`);
@@ -547,7 +535,7 @@ function emitPaletteBlocks(lines) {
     lines.push(`  --border-color: ${p.borderColor};`);
     lines.push(`  --glass-bg: ${p.glassBg};`);
     lines.push(`  --glass-border: ${p.glassBorder};`);
-    lines.push(`  --accent: ${p.accent};`);
+    lines.push('  --accent-fg: #FFFFFF;');
     /* Full --sm-* & common custom-property bridge across all 40+ matrix sites */
     lines.push(`  --sm-bg-root: ${p.bgPrimary};`);
     lines.push(`  --sm-bg-stage: ${p.bgPrimary};`);
@@ -558,9 +546,6 @@ function emitPaletteBlocks(lines) {
     lines.push(`  --sm-block-2: ${p.bgTertiary};`);
     lines.push(`  --sm-block-active: ${p.bgActive};`);
     lines.push(`  --sm-input-bg: ${p.inputBg};`);
-    lines.push(`  --sm-accent: ${p.accent};`);
-    lines.push(`  --sm-accent-hover: ${p.accentHover};`);
-    lines.push(`  --sm-accent-soft: ${p.accentSoft};`);
     lines.push(`  --sm-text-primary: ${p.textPrimary};`);
     lines.push(`  --sm-text-secondary: ${p.textSecondary};`);
     lines.push(`  --background: ${p.bgPrimary};`);
@@ -571,15 +556,39 @@ function emitPaletteBlocks(lines) {
     lines.push(`  --text-color: ${p.textPrimary};`);
     lines.push(`  --card-bg: ${p.bgSecondary};`);
     lines.push(`  --card-border: ${p.borderColor};`);
+    lines.push(`  --hover-bg: ${p.bgTertiary};`);
+    lines.push(`  --muted-text: ${p.textSecondary};`);
     lines.push(`  --bg: ${p.bgPrimary};`);
     lines.push(`  --glass: ${p.bgSecondary};`);
     lines.push(`  --glass-2: ${p.bgTertiary};`);
     lines.push(`  --text: ${p.textPrimary};`);
     lines.push(`  --muted: ${p.textSecondary};`);
-    lines.push(`  --dim: ${p.isDark ? 'rgba(255, 255, 255, 0.50)' : 'rgba(15, 23, 42, 0.52)'};`);
+    lines.push(`  --dim: ${p.isDark ? 'rgba(255, 255, 255, 0.56)' : 'rgba(0, 0, 0, 0.56)'};`);
     lines.push('}');
   }
-  lines.push('html:root[data-matrix-palette], html:root[data-matrix-palette] body {');
+  for (const [aid, a] of Object.entries(MATRIX_ACCENTS)) {
+    lines.push(`html:root[data-matrix-accent="${aid}"] {`);
+    lines.push(`  --accent: ${a.accent};`);
+    lines.push(`  --accent-hover: ${a.hover};`);
+    lines.push('  --accent-fg: #FFFFFF;');
+    lines.push(`  --accent-text: ${a.textDark};`);
+    lines.push(`  --accent-text-dark: ${a.textDark};`);
+    lines.push(`  --accent-text-light: ${a.textLight};`);
+    lines.push(`  --accent-soft: ${a.soft};`);
+    lines.push(`  --sm-accent: ${a.accent};`);
+    lines.push(`  --sm-accent-hover: ${a.hover};`);
+    lines.push(`  --sm-accent-soft: ${a.soft};`);
+    lines.push(`  --dezi-accent: ${a.accent};`);
+    lines.push(`  --dezi-accent-light: ${a.lightHex};`);
+    lines.push(`  --dezi-accent-dark: ${a.darkHex};`);
+    lines.push(`  --dezi-accent-secondary: ${a.secondary};`);
+    lines.push('  --color-accent: var(--accent-text);');
+    lines.push('}');
+    lines.push(`html:root[data-theme-skin="light"][data-matrix-accent="${aid}"] {`);
+    lines.push(`  --accent-text: ${a.textLight};`);
+    lines.push('}');
+  }
+  lines.push('html:root[data-matrix-palette], html:root[data-matrix-palette] body, html:root[data-matrix-surface], html:root[data-matrix-surface] body {');
   lines.push('  background-color: var(--bg-primary);');
   lines.push('  color: var(--text-primary);');
   lines.push('}');
@@ -643,7 +652,7 @@ function main() {
     for (const m of text.matchAll(HEX_CLASS_RE)) {
       const [full, variantChain, impPre, prop, hexRaw, opRaw, impPost] = m;
       const variants = variantChain ? variantChain.split(':').filter(Boolean) : [];
-      const unsupported = variants.filter((v) => !SUPPORTED_VARIANTS.has(v));
+      const unsupported = variants.filter((v) => !isSupportedVariant(v));
       if (unsupported.length) {
         skipped[unsupported.join(':')] = (skipped[unsupported.join(':')] || 0) + 1;
         continue;
@@ -706,7 +715,7 @@ function main() {
           raw: hex6,
           light: baseMode === 'dark' ? lightValueForDarkAuthored(group, lab) : null,
           dark: baseMode === 'light' ? darkValueForLightAuthored(group, lab) : null,
-          tinted: baseMode !== 'light' ? tintedDarkValueFor(group, hex6, lab) : null,
+          gray: baseMode !== 'light' ? grayNeutralValueFor(group, lab) : null,
         });
       }
       const value = alpha >= 0.999 ? `var(${tokenName})` : `color-mix(in oklab, var(${tokenName}) ${Math.round(alpha * 1000) / 10}%, transparent)`;
@@ -718,7 +727,7 @@ function main() {
       for (const m of text.matchAll(TW_NEUTRAL_RE)) {
         const [full, variantChain, impPre, prop, colorKey, opRaw, impPost] = m;
         const variants = variantChain ? variantChain.split(':').filter(Boolean) : [];
-        const unsupported = variants.filter((v) => !SUPPORTED_VARIANTS.has(v));
+        const unsupported = variants.filter((v) => !isSupportedVariant(v));
         if (unsupported.length) {
           skipped[unsupported.join(':')] = (skipped[unsupported.join(':')] || 0) + 1;
           continue;
@@ -737,7 +746,7 @@ function main() {
         const targetShade = baseMode === 'dark' ? hueFgTargetForLight(hue, shade) : hueFgTargetForDark(hue, shade);
         if (!targetShade) continue;
         const variants = variantChain ? variantChain.split(':').filter(Boolean) : [];
-        const unsupported = variants.filter((v) => !SUPPORTED_VARIANTS.has(v));
+        const unsupported = variants.filter((v) => !isSupportedVariant(v));
         if (unsupported.length) {
           skipped[unsupported.join(':')] = (skipped[unsupported.join(':')] || 0) + 1;
           continue;
@@ -818,35 +827,146 @@ function main() {
   }
   const hueFgAdaptedDecls = [...hueFgTokens].map(([n, t]) => `  ${n}: ${t.adaptedVar};`);
 
-  /* Shared ShineMight Matrix Bento/Velvet/Glass surface bridge (covers 35+ repos automatically) */
-  lines.push('/* 共享矩阵卡片 / 丝绒色块 / 玻璃面板全主题自适应桥接 */');
-  lines.push('html:root[data-theme-skin="light"] :is(.glass-panel, .glass-card, .matrix-glass-card, .obsidian-glass, .sm-dock-glass, .hmm-glass-surface, .rarity-common) {');
+  /* Shared ShineMight Matrix neutral surface bridge (zero colored card backgrounds) */
+  lines.push('/* 共享矩阵卡片 / 玻璃面板中性自适应桥接（零彩色底） */');
+  lines.push('html:root[data-theme-skin="light"] :is(.glass-panel, .glass-card, .matrix-glass-card, .obsidian-glass, .sm-dock-glass, .hmm-glass-surface, .rarity-common, .sm-bento-emerald, .bento-emerald, .sm-velvet-emerald, .velvet-emerald, .hmm-card-emerald, .sm-bento-slate, .bento-slate, .sm-velvet-slate, .velvet-slate, .sm-bento-amber, .bento-amber, .sm-velvet-amber, .velvet-amber, .hmm-card-gold, .rarity-mythic, .sm-bento-plum, .bento-plum, .sm-velvet-plum, .velvet-plum, .rarity-epic, .sm-bento-teal, .bento-teal, .sm-velvet-teal, .velvet-teal, .rarity-rare, .sm-bento-rose, .bento-rose, .sm-velvet-rose, .velvet-rose, .sm-bento-terracotta, .bento-terracotta, .sm-velvet-terracotta) {');
   lines.push('  background: var(--bg-secondary) !important;');
   lines.push('  border-color: var(--border-color) !important;');
-  lines.push('  box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10) !important;');
+  lines.push('  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.08) !important;');
   lines.push('}');
-  lines.push('html:root[data-theme-skin="light"] :is(.glass-card-subtle, .glass-pill, .obsidian-surface, .matrix-elevated-card) {');
+  lines.push('html:root[data-theme-skin="light"] :is(.glass-card-subtle, .glass-pill, .obsidian-surface, .matrix-elevated-card, .matrix-card-2, .matrix-surface-2) {');
   lines.push('  background: var(--bg-tertiary) !important;');
   lines.push('  border-color: var(--border-color) !important;');
   lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] :is(.matrix-card-1, .matrix-surface-1, .sm-card, .glass-subtle, .dark-card) {');
+  lines.push('  background: var(--bg-secondary) !important;');
+  lines.push('  border-color: var(--border-color) !important;');
+  lines.push('  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.08) !important;');
+  lines.push('}');
   lines.push('html:root[data-theme-skin="light"] .studio-backdrop { background-color: var(--bg-primary) !important; }');
   lines.push('html:root[data-theme-skin="light"] .sm-input { color: var(--text-primary) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-emerald, .bento-emerald, .sm-velvet-emerald, .velvet-emerald, .hmm-card-emerald) { background: linear-gradient(135deg, #E8F8F0 0%, #D9F2E5 100%) !important; border-color: rgba(16, 185, 129, 0.22) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-slate, .bento-slate, .sm-velvet-slate, .velvet-slate) { background: linear-gradient(135deg, #EEF2F8 0%, #E2E9F4 100%) !important; border-color: rgba(15, 23, 42, 0.10) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-amber, .bento-amber, .sm-velvet-amber, .velvet-amber, .hmm-card-gold, .rarity-mythic) { background: linear-gradient(135deg, #FEF6E7 0%, #FBEAD0 100%) !important; border-color: rgba(217, 119, 6, 0.22) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-plum, .bento-plum, .sm-velvet-plum, .velvet-plum, .rarity-epic) { background: linear-gradient(135deg, #F5EEFA 0%, #ECE0F6 100%) !important; border-color: rgba(147, 51, 234, 0.20) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-teal, .bento-teal, .sm-velvet-teal, .velvet-teal, .rarity-rare) { background: linear-gradient(135deg, #E7F7F8 0%, #D7EFF2 100%) !important; border-color: rgba(13, 148, 136, 0.22) !important; }');
-  lines.push('html:root[data-theme-skin="light"] :is(.sm-bento-rose, .bento-rose, .sm-velvet-rose, .velvet-rose, .sm-bento-terracotta, .bento-terracotta, .sm-velvet-terracotta) { background: linear-gradient(135deg, #FCEEEF 0%, #F8DFE2 100%) !important; border-color: rgba(225, 29, 72, 0.20) !important; }');
-  lines.push('html:root[data-theme-skin="dark"]:not([data-matrix-palette="black"]) :is(.glass-panel, .glass-card, .matrix-glass-card, .obsidian-glass, .sm-dock-glass, .hmm-glass-surface, .rarity-common) { background: var(--bg-secondary) !important; }');
-  lines.push('html:root[data-theme-skin="dark"]:not([data-matrix-palette="black"]) :is(.glass-card-subtle, .glass-pill, .obsidian-surface, .matrix-elevated-card) { background: var(--bg-tertiary) !important; }');
-  lines.push('html:root[data-theme-skin="dark"]:not([data-matrix-palette="black"]) .studio-backdrop { background-color: var(--bg-primary) !important; }');
+  lines.push('html:root[data-matrix-palette="gray"] :is(.matrix-card-1, .matrix-surface-1, .sm-card, .glass-subtle, .dark-card) { background: var(--bg-secondary) !important; border-color: var(--border-color) !important; }');
+  lines.push('html:root[data-matrix-palette="gray"] :is(.matrix-card-2, .matrix-surface-2) { background: var(--bg-tertiary) !important; border-color: var(--border-color) !important; }');
+  lines.push('html:root[data-matrix-palette="black"] :is(.matrix-card-1, .matrix-surface-1, .sm-card, .glass-subtle, .dark-card) { background: var(--bg-secondary) !important; border-color: var(--border-color) !important; }');
+  lines.push('html:root[data-matrix-palette="black"] :is(.matrix-card-2, .matrix-surface-2) { background: var(--bg-tertiary) !important; border-color: var(--border-color) !important; }');
+  lines.push('');
+  lines.push('/* 全矩阵高对比度突出色与翡翠绿统一校准：消灭浅荧光绿白字看不清 + 全套跟随调色板突出色 */');
+  lines.push('html:root :is(.bg-\\[\\#00DC6D\\], .bg-\\[\\#00dc6d\\], .bg-\\[\\#19E67C\\], .bg-\\[\\#19e67c\\], .bg-\\[\\#16EA7D\\], .bg-\\[\\#16ea7d\\], .bg-\\[\\#00E572\\], .bg-\\[\\#00e572\\], .bg-\\[\\#00E676\\], .bg-\\[\\#00e676\\], .bg-\\[\\#00D09E\\], .bg-\\[\\#00d09e\\], .bg-\\[\\#00C853\\], .bg-\\[\\#00c853\\], .bg-\\[\\#34C759\\], .bg-\\[\\#34c759\\], .bg-\\[\\#00FF66\\], .bg-\\[\\#00ff66\\], .bg-\\[\\#07C160\\], .bg-\\[\\#07c160\\], .bg-\\[\\#10B981\\], .bg-\\[\\#10b981\\], .bg-\\[\\#22C55E\\], .bg-\\[\\#22c55e\\], .bg-\\[\\#34D399\\], .bg-\\[\\#34d399\\], .bg-emerald-300, .bg-emerald-400, .bg-emerald-500, .bg-green-300, .bg-green-400, .bg-green-500) {');
+  lines.push('  background-color: var(--accent) !important;');
+  lines.push('  color: #FFFFFF !important;');
+  lines.push('}');
+  lines.push('html:root :is(.hover\\:bg-\\[\\#19E67C\\], .hover\\:bg-\\[\\#19e67c\\], .hover\\:bg-\\[\\#16EA7D\\], .hover\\:bg-\\[\\#16ea7d\\], .hover\\:bg-\\[\\#00DC6D\\], .hover\\:bg-\\[\\#00dc6d\\], .hover\\:bg-\\[\\#00E676\\], .hover\\:bg-\\[\\#00e676\\], .hover\\:bg-emerald-400, .hover\\:bg-emerald-500, .hover\\:bg-green-400, .hover\\:bg-green-500):hover {');
+  lines.push('  background-color: var(--accent-hover) !important;');
+  lines.push('  color: #FFFFFF !important;');
+  lines.push('}');
+  lines.push('html:root :is(.bg-\\[\\#00DC6D\\]\\/10, .bg-\\[\\#00DC6D\\]\\/12, .bg-\\[\\#00DC6D\\]\\/15, .bg-\\[\\#00DC6D\\]\\/20, .bg-\\[\\#00dc6d\\]\\/10, .bg-\\[\\#00dc6d\\]\\/12, .bg-\\[\\#00dc6d\\]\\/15, .bg-\\[\\#00dc6d\\]\\/20, .bg-emerald-500\\/10, .bg-emerald-500\\/15, .bg-emerald-500\\/20) {');
+  lines.push('  background-color: var(--accent-soft) !important;');
+  lines.push('}');
+  lines.push('html:root :is(.text-\\[\\#00DC6D\\], .text-\\[\\#00dc6d\\], .text-\\[\\#19E67C\\], .text-\\[\\#19e67c\\], .text-\\[\\#00E572\\], .text-\\[\\#00e572\\], .text-\\[\\#10B981\\], .text-\\[\\#10b981\\], .text-emerald-400, .text-emerald-500) {');
+  lines.push('  color: var(--accent-text) !important;');
+  lines.push('}');
+  lines.push('html:root :is(.border-\\[\\#00DC6D\\]\\/20, .border-\\[\\#00DC6D\\]\\/25, .border-\\[\\#00DC6D\\]\\/30, .border-\\[\\#00DC6D\\]\\/35, .border-\\[\\#00DC6D\\]\\/40, .border-\\[\\#00DC6D\\]\\/45, .border-\\[\\#00DC6D\\]\\/50, .border-emerald-500\\/30, .border-emerald-500\\/40) {');
+  lines.push('  border-color: color-mix(in oklab, var(--accent) 42%, transparent) !important;');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] .bg-clip-text.from-\\[\\#00DC6D\\] {');
+  lines.push('  background-image: none !important;');
+  lines.push('  -webkit-text-fill-color: var(--accent-text) !important;');
+  lines.push('  color: var(--accent-text) !important;');
+  lines.push('}');
+  lines.push('html:root[data-matrix-palette="gray"] :is(.glass-panel, .glass-card, .matrix-glass-card, .obsidian-glass, .sm-dock-glass, .hmm-glass-surface, .rarity-common, .sm-bento-emerald, .bento-emerald, .sm-velvet-emerald, .velvet-emerald, .hmm-card-emerald, .sm-bento-slate, .bento-slate, .sm-velvet-slate, .velvet-slate, .sm-bento-amber, .bento-amber, .sm-velvet-amber, .velvet-amber, .hmm-card-gold, .rarity-mythic, .sm-bento-plum, .bento-plum, .sm-velvet-plum, .velvet-plum, .rarity-epic, .sm-bento-teal, .bento-teal, .sm-velvet-teal, .velvet-teal, .rarity-rare, .sm-bento-rose, .bento-rose, .sm-velvet-rose, .velvet-rose, .sm-bento-terracotta, .bento-terracotta, .sm-velvet-terracotta) { background: var(--bg-secondary) !important; border-color: var(--border-color) !important; }');
+  lines.push('html:root[data-matrix-palette="gray"] :is(.glass-card-subtle, .glass-pill, .obsidian-surface, .matrix-elevated-card) { background: var(--bg-tertiary) !important; }');
+  lines.push('html:root[data-matrix-palette="gray"] .studio-backdrop { background-color: var(--bg-primary) !important; }');
+  lines.push('html:root[data-matrix-palette="black"] :is(.sm-bento-emerald, .bento-emerald, .sm-velvet-emerald, .velvet-emerald, .hmm-card-emerald, .sm-bento-slate, .bento-slate, .sm-velvet-slate, .velvet-slate, .sm-bento-amber, .bento-amber, .sm-velvet-amber, .velvet-amber, .hmm-card-gold, .rarity-mythic, .sm-bento-plum, .bento-plum, .sm-velvet-plum, .velvet-plum, .rarity-epic, .sm-bento-teal, .bento-teal, .sm-velvet-teal, .velvet-teal, .sm-bento-rose, .bento-rose, .sm-velvet-rose, .velvet-rose, .sm-bento-terracotta, .bento-terracotta, .sm-velvet-terracotta) { background: var(--bg-secondary) !important; border-color: var(--border-color) !important; }');
+  lines.push('');
+
+  /* Full-Matrix Light-Skin Text Link, prose-invert & Monochrome Icon/Logo Engine */
+  lines.push('/* 全矩阵白皮肤：纯文字链接去黑底 + prose-invert 亮白适配 + 图标/Logo 自适应显形 */');
+  lines.push('html:root[data-theme-skin="light"] :is(.prose, .markdown-body, article) a:not([class*="px-"]):not([class*="py-"]):not([class*="rounded-"]):not([data-accent-btn]),');
+  lines.push('html:root[data-theme-skin="light"] a > code {');
+  lines.push('  background-color: transparent !important;');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] .prose-invert {');
+  lines.push('  --tw-prose-body: #1C1C1E;');
+  lines.push('  --tw-prose-headings: #000000;');
+  lines.push('  --tw-prose-lead: #4B4B52;');
+  lines.push('  --tw-prose-links: var(--accent-text);');
+  lines.push('  --tw-prose-bold: #000000;');
+  lines.push('  --tw-prose-counters: #4B4B52;');
+  lines.push('  --tw-prose-bullets: #6E6E73;');
+  lines.push('  --tw-prose-hr: rgba(0, 0, 0, 0.08);');
+  lines.push('  --tw-prose-quotes: #1C1C1E;');
+  lines.push('  --tw-prose-quote-borders: rgba(0, 0, 0, 0.14);');
+  lines.push('  --tw-prose-captions: #4B4B52;');
+  lines.push('  --tw-prose-code: var(--accent-text);');
+  lines.push('  --tw-prose-pre-code: #1C1C1E;');
+  lines.push('  --tw-prose-pre-bg: #EAEAEE;');
+  lines.push('  --tw-prose-th-borders: rgba(0, 0, 0, 0.12);');
+  lines.push('  --tw-prose-td-borders: rgba(0, 0, 0, 0.08);');
+  lines.push('  --tw-prose-invert-body: #1C1C1E;');
+  lines.push('  --tw-prose-invert-headings: #000000;');
+  lines.push('  --tw-prose-invert-lead: #4B4B52;');
+  lines.push('  --tw-prose-invert-links: var(--accent-text);');
+  lines.push('  --tw-prose-invert-bold: #000000;');
+  lines.push('  --tw-prose-invert-counters: #4B4B52;');
+  lines.push('  --tw-prose-invert-bullets: #6E6E73;');
+  lines.push('  --tw-prose-invert-hr: rgba(0, 0, 0, 0.08);');
+  lines.push('  --tw-prose-invert-quotes: #1C1C1E;');
+  lines.push('  --tw-prose-invert-quote-borders: rgba(0, 0, 0, 0.14);');
+  lines.push('  --tw-prose-invert-captions: #4B4B52;');
+  lines.push('  --tw-prose-invert-code: var(--accent-text);');
+  lines.push('  --tw-prose-invert-pre-code: #1C1C1E;');
+  lines.push('  --tw-prose-invert-pre-bg: #EAEAEE;');
+  lines.push('  color: #1C1C1E;');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] img[src*="/logos/up/"] {');
+  lines.push('  --tw-invert: invert(0%);');
+  lines.push('  filter: brightness(0);');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="dark"] img[src*="/logos/up/"],');
+  lines.push('html:root[data-theme-skin="light"] [data-scheme="dark"] img[src*="/logos/up/"] {');
+  lines.push('  --tw-invert: invert(100%);');
+  lines.push('  filter: brightness(0) invert(1);');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] [data-scheme="native"] img[src*="/logos/up/"],');
+  lines.push('html:root[data-theme-skin="dark"] [data-scheme="native"] img[src*="/logos/up/"] {');
+  lines.push('  filter: none;');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="dark"] .dark\\:invert {');
+  lines.push('  --tw-invert: invert(100%);');
+  lines.push('  filter: var(--tw-brightness, ) invert(100%);');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] .brightness-0.dark\\:invert {');
+  lines.push('  --tw-invert: invert(0%);');
+  lines.push('  filter: brightness(0);');
+  lines.push('}');
+  lines.push('html:root[data-theme-skin="light"] [data-scheme="dark"] .brightness-0.dark\\:invert {');
+  lines.push('  --tw-invert: invert(100%);');
+  lines.push('  filter: brightness(0) invert(1);');
+  lines.push('}');
+  if (baseMode === 'dark') {
+    lines.push('html:root[data-theme-skin="light"] :is(img, svg).invert:not(.dark\\:invert-0):not([data-no-theme-invert]) {');
+    lines.push('  --tw-invert: invert(0%);');
+    lines.push('  filter: brightness(0);');
+    lines.push('}');
+    lines.push('html:root[data-theme-skin="light"] :is([data-scheme="dark"], [data-accent-btn], .bg-accent) :is(img, svg).invert {');
+    lines.push('  --tw-invert: invert(100%);');
+    lines.push('  filter: brightness(0) invert(1);');
+    lines.push('}');
+    lines.push('html:root[data-theme-skin="light"] img:is([src*="sofayes-logo_w"], [src*="sofayes-logo-白"], [src*="logo_w."], [src*="logo-w."], [src*="logo_white"], [src*="white-logo"]):not(.dark\\:hidden) {');
+    lines.push('  --tw-invert: invert(0%);');
+    lines.push('  filter: brightness(0);');
+    lines.push('}');
+    lines.push('html:root[data-theme-skin="light"] :is([data-scheme="dark"], [data-scheme="native"], [data-accent-btn], .bg-accent) img:is([src*="sofayes-logo_w"], [src*="sofayes-logo-白"], [src*="logo_w."], [src*="logo-w."], [src*="logo_white"], [src*="white-logo"]) {');
+    lines.push('  filter: none;');
+    lines.push('}');
+  }
   lines.push('');
 
   if (baseMode === 'dual') {
     const lightTokenDecls = [...tokens].filter(([, t]) => t.light).map(([n, t]) => `  ${n}: ${t.light};`);
     lines.push('/* 双主题项目亮白微调：强调色文本压暗保证 WCAG AA */');
     lines.push('html:root[data-theme-skin="light"] {');
-    lines.push('  --color-accent: color-mix(in oklab, var(--accent), #000 26%);');
+    lines.push('  --color-accent: var(--accent-text);');
     lines.push(...lightTokenDecls);
     lines.push('}');
     lines.push('');
@@ -854,40 +974,41 @@ function main() {
 
   if (baseMode === 'dark') {
     const lightTokenDecls = [...tokens].filter(([, t]) => t.light).map(([n, t]) => `  ${n}: ${t.light};`);
-    lines.push('/* 亮白主题：深色源码中性色按色彩角色反相 + 彩色亮字压暗 */');
+    lines.push('/* 亮白主题：纯黑文字 + 纯净白灰底 */');
     lines.push('html:root[data-theme-skin="light"] {');
     lines.push('  --color-white: var(--text-primary);');
     lines.push('  --color-black: var(--bg-primary);');
-    lines.push('  --color-accent: color-mix(in oklab, var(--accent), #000 22%);');
+    lines.push('  --color-accent: var(--accent-text);');
     lines.push(...invertedNeutralDecls, ...hueFgAdaptedDecls, ...lightTokenDecls);
     lines.push('}');
     lines.push('');
   } else if (baseMode === 'light') {
     const darkTokenDecls = [...tokens].filter(([, t]) => t.dark).map(([n, t]) => `  ${n}: ${t.dark};`);
-    lines.push('/* 深色主题：浅色源码中性色按色彩角色反相 + 深彩字提亮 */');
+    lines.push('/* 深色主题：浅色源码中性色反相 + 纯白文字 */');
     lines.push('html:root[data-theme-skin="dark"] {');
     lines.push('  --color-white: var(--bg-secondary);');
     lines.push('  --color-black: var(--text-primary);');
+    lines.push('  --color-accent: var(--accent-text);');
     lines.push(...invertedNeutralDecls, ...hueFgAdaptedDecls, ...darkTokenDecls);
     lines.push('}');
     lines.push('');
   }
 
   if (baseMode === 'dark' || baseMode === 'dual') {
-    const tintedNeutralDecls = [];
+    const grayNeutralDecls = [];
     for (const scale of NEUTRAL_SCALES) {
-      if (raw[`${scale}-950`]) tintedNeutralDecls.push(`  --color-${scale}-950: color-mix(in oklab, var(--sfy-raw-${scale}-950) 35%, var(--bg-primary));`);
-      if (raw[`${scale}-900`]) tintedNeutralDecls.push(`  --color-${scale}-900: color-mix(in oklab, var(--sfy-raw-${scale}-900) 40%, var(--bg-secondary));`);
-      if (raw[`${scale}-800`]) tintedNeutralDecls.push(`  --color-${scale}-800: color-mix(in oklab, var(--sfy-raw-${scale}-800) 45%, var(--bg-tertiary));`);
+      if (raw[`${scale}-950`]) grayNeutralDecls.push(`  --color-${scale}-950: var(--bg-primary);`);
+      if (raw[`${scale}-900`]) grayNeutralDecls.push(`  --color-${scale}-900: var(--bg-secondary);`);
+      if (raw[`${scale}-800`]) grayNeutralDecls.push(`  --color-${scale}-800: var(--bg-tertiary);`);
     }
-    const tintedDecls = [...tokens].filter(([, t]) => t.tinted).map(([n, t]) => `  ${n}: ${t.tinted};`);
-    lines.push('/* 深色彩色主题 (暗黑/灰/蓝绿/紫/橙/红/黄)：深灰底自动染上主题色阶 */');
-    lines.push('html:root[data-theme-skin="dark"]:not([data-matrix-palette="black"]) {');
+    const grayTokenDecls = [...tokens].filter(([, t]) => t.gray).map(([n, t]) => `  ${n}: ${t.gray};`);
+    lines.push('/* 深灰色主题：纯中性深灰层级（零色相染色） */');
+    lines.push('html:root[data-matrix-palette="gray"], html:root[data-matrix-surface="gray"] {');
     if (baseMode === 'dark') {
       lines.push('  --color-white: var(--text-primary);');
       lines.push('  --color-black: var(--bg-primary);');
     }
-    lines.push(...tintedNeutralDecls, ...tintedDecls);
+    lines.push(...grayNeutralDecls, ...grayTokenDecls);
     lines.push('}');
     lines.push('');
   }
@@ -911,6 +1032,7 @@ function main() {
   lines.push(`:is(\n  ${fullDarkScopeSelectors.join(',\n  ')}\n) {`);
   lines.push('  color-scheme: dark;');
   lines.push('  --color-accent: var(--accent);');
+  lines.push('  --accent-text: var(--accent-text-dark);');
   lines.push(...rawResetCore);
   lines.push('  --bg-primary: #000000;');
   lines.push('  --bg-secondary: #121214;');
@@ -923,21 +1045,43 @@ function main() {
   lines.push('}');
   lines.push('');
 
-  /* Saturated accent buttons / gradient tiles */
-  const accentSelectors = [...accentClasses]
-    .sort()
-    .map((c) => (c.startsWith('from-') ? `.${cssEscape(c)}:not(.bg-clip-text)` : `.${cssEscape(c)}`));
-  if (accentSelectors.length) {
-    lines.push('/* 饱和强调色按钮 / 渐变功能磁贴：内部 text-white 永为纯白、text-black 永为纯黑 */');
-    lines.push(`:is(\n  ${accentSelectors.join(',\n  ')}\n) {`);
+  /* Saturated accent buttons / gradient tiles:
+   * - Reset raw tokens on ALL saturated fills so explicit text-white is never inverted to black in Light Mode.
+   * - ONLY force default white foreground (#FFFFFF) on WCAG-verified dark/mid fills (darkFillAutoWhite + --accent),
+   *   NEVER forcing white text onto bright pastel/yellow/amber/lime/cyan -400/-500 surfaces! */
+  const accentResetSelectors = [
+    '[data-accent-btn]',
+    '.bg-\\[var\\(--accent\\)\\]',
+    '.bg-\\[var\\(--sm-accent\\)\\]',
+    '.bg-\\[var\\(--dezi-accent\\)\\]',
+    ...([...accentClasses]
+      .sort()
+      .map((c) => (c.startsWith('from-') ? `.${cssEscape(c)}:not(.bg-clip-text)` : `.${cssEscape(c)}`))),
+  ];
+  if (accentResetSelectors.length) {
+    lines.push('/* 饱和强调色按钮 / 渐变功能磁贴：还原原始色阶 Token（保证显式 text-white 亮白模式不反黑） */');
+    lines.push(`:is(\n  ${accentResetSelectors.join(',\n  ')}\n) {`);
     lines.push(...rawResetCore);
-    lines.push('  --text-primary: #FFFFFF;');
-    lines.push('  --text-secondary: rgba(255, 255, 255, 0.84);');
     lines.push('}');
     lines.push('');
   }
 
-  /* Zero-specificity default white on dark/mid solid fills (explicit text-black always wins) */
+  const darkAccentWhiteTextSelectors = [
+    '[data-accent-btn]',
+    '.bg-\\[var\\(--accent\\)\\]',
+    '.bg-\\[var\\(--sm-accent\\)\\]',
+    '.bg-\\[var\\(--dezi-accent\\)\\]',
+    '.bg-accent',
+  ];
+  lines.push('/* 已校准深色主突出色按钮：前景恒为纯白 #FFFFFF */');
+  lines.push(`:is(\n  ${darkAccentWhiteTextSelectors.join(',\n  ')}\n) {`);
+  lines.push('  --text-primary: #FFFFFF;');
+  lines.push('  --text-secondary: rgba(255, 255, 255, 0.88);');
+  lines.push('  color: #FFFFFF;');
+  lines.push('}');
+  lines.push('');
+
+  /* Zero-specificity default white ONLY on dark/mid solid fills (explicit text-black always wins) */
   const autoWhiteSelectors = [...darkFillAutoWhite]
     .sort()
     .map((c) => (c.startsWith('from-') ? `.${cssEscape(c)}:not(.bg-clip-text)` : `.${cssEscape(c)}`));
@@ -945,11 +1089,15 @@ function main() {
     if (twMode === 'tw4') {
       lines.push('@layer base {');
       lines.push(`  :where(\n    ${autoWhiteSelectors.join(',\n    ')}\n  ) {`);
+      lines.push('    --text-primary: #FFFFFF;');
+      lines.push('    --text-secondary: rgba(255, 255, 255, 0.88);');
       lines.push('    color: #FFFFFF;');
       lines.push('  }');
       lines.push('}');
     } else {
       lines.push(`:where(\n  ${autoWhiteSelectors.join(',\n  ')}\n) {`);
+      lines.push('  --text-primary: #FFFFFF;');
+      lines.push('  --text-secondary: rgba(255, 255, 255, 0.88);');
       lines.push('  color: #FFFFFF;');
       lines.push('}');
     }
@@ -960,17 +1108,18 @@ function main() {
   lines.push('/* 亮白主题局部回归与原生双主题逃生舱 */');
   lines.push('html[data-theme-skin="light"] [data-scheme="app"] {');
   lines.push('  color-scheme: light;');
-  lines.push('  --bg-primary: #F3F4F8;');
+  lines.push('  --bg-primary: #F5F5F7;');
   lines.push('  --bg-secondary: #FFFFFF;');
-  lines.push('  --bg-tertiary: #E8EAF0;');
-  lines.push('  --text-primary: #090D16;');
-  lines.push('  --text-secondary: #475569;');
-  lines.push('  --border-color: rgba(15, 23, 42, 0.08);');
-  lines.push('  --glass-bg: rgba(255, 255, 255, 0.88);');
-  lines.push('  --glass-border: rgba(15, 23, 42, 0.08);');
-  lines.push('  --color-white: #090D16;');
-  lines.push('  --color-black: #F3F4F8;');
-  lines.push('  --color-accent: color-mix(in oklab, var(--accent), #000 22%);');
+  lines.push('  --bg-tertiary: #EAEAEE;');
+  lines.push('  --text-primary: #000000;');
+  lines.push('  --text-secondary: #4B4B52;');
+  lines.push('  --border-color: rgba(0, 0, 0, 0.08);');
+  lines.push('  --glass-bg: rgba(255, 255, 255, 0.90);');
+  lines.push('  --glass-border: rgba(0, 0, 0, 0.08);');
+  lines.push('  --color-white: #000000;');
+  lines.push('  --color-black: #F5F5F7;');
+  lines.push('  --color-accent: var(--accent-text);');
+  lines.push('  --accent-text: var(--accent-text-light);');
   if (baseMode === 'dark') {
     const lightTokenDecls = [...tokens].filter(([, t]) => t.light).map(([n, t]) => `  ${n}: ${t.light};`);
     lines.push(...invertedNeutralDecls, ...hueFgAdaptedDecls, ...lightTokenDecls);

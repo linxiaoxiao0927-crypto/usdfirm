@@ -85,7 +85,11 @@ export function FederationBusPanel({
           amountAsdS: numericAmount,
           hmacSignature,
           payloadSummary: `${eventType}: ${t.payloadSummaryDefault}`,
-          idempotencyKey: `fed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          idempotencyKey: `fed-${Date.now()}-${
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID().slice(0, 8)
+              : Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
+          }`,
         }),
       });
       const json = await res.json();

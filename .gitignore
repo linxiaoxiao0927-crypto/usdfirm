@@ -19,3 +19,23 @@ ios-app/build/
 ios-app/build-sim/
 ios-app/**/DerivedData*/
 *.ipa
+
+# ShineMight safe backup guard
+*.secret
+*.key
+*.pem
+*.enc
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+public-cf/
+logs/
+tmp/
+.wrangler/
+data/crawler-media/
+data/r2-staging/
+data/avatar-vault/
+data/output/
+data/models/
+data/transcoded-cache/

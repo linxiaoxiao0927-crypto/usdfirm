@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SpringSegmentedTabs, type SpringTabItem } from './SpringSegmentedTabs';
+import { useOverlayPresentationMode } from './platformMode';
 
 export interface MatrixPickedMediaItem {
   id: string;
@@ -102,6 +103,8 @@ export function NativeAlbumPickerSheet({
   testId = 'matrix-native-album-sheet',
 }: NativeAlbumPickerSheetProps) {
   const isEn = locale.toLowerCase().startsWith('en');
+  const presentationMode = useOverlayPresentationMode();
+  const isModal = presentationMode === 'modal';
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [items, setItems] = useState<MatrixPickedMediaItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -241,6 +244,18 @@ export function NativeAlbumPickerSheet({
     fileInputRef.current?.click();
   };
 
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!portalTarget || !open) return null;
 
   const tabs: SpringTabItem<FilterTab>[] = [
@@ -253,23 +268,46 @@ export function NativeAlbumPickerSheet({
     .map((id) => items.find((i) => i.id === id))
     .filter((i): i is MatrixPickedMediaItem => Boolean(i));
 
-  return createPortal(
+  const pickerPanel = (
     <div
-      data-testid={testId}
-      data-ios-subpage="true"
+      data-testid={isModal ? undefined : testId}
+      data-ios-subpage={isModal ? undefined : 'true'}
+      data-matrix-presentation={presentationMode}
       data-scheme="dark"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10500,
-        backgroundColor: '#000000',
-        color: '#ffffff',
-        display: 'flex',
-        flexDirection: 'column',
-        overscrollBehavior: 'none',
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-      }}
+      onClick={(e) => e.stopPropagation()}
+      style={
+        isModal
+          ? {
+              position: 'relative',
+              width: '100%',
+              maxWidth: 'min(760px, calc(100vw - 32px))',
+              height: 'min(84dvh, 720px)',
+              maxHeight: 'calc(100vh - 48px)',
+              borderRadius: '24px',
+              border: '1px solid rgba(255,255,255,0.12)',
+              backgroundColor: '#121214',
+              color: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              overscrollBehavior: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              boxShadow: '0 28px 80px rgba(0,0,0,0.65)',
+            }
+          : {
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10500,
+              backgroundColor: '#000000',
+              color: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              overscrollBehavior: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+            }
+      }
     >
       <input
         ref={fileInputRef}
@@ -327,13 +365,14 @@ export function NativeAlbumPickerSheet({
           type="button"
           onClick={handleOpenSystemOrFiles}
           style={{
-            height: '34px',
-            padding: '0 12px',
+            minHeight: '44px',
+            minWidth: '44px',
+            padding: '0 14px',
             borderRadius: '9999px',
-            backgroundColor: '#1C1C1E',
-            border: '1px solid rgba(255,255,255,0.12)',
-            color: '#ffffff',
-            fontSize: '12px',
+            backgroundColor: 'var(--bg-tertiary, #1C1C1E)',
+            border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+            color: 'var(--text-primary, #ffffff)',
+            fontSize: '13px',
             fontWeight: 600,
             whiteSpace: 'nowrap',
             flexShrink: 0,
@@ -468,6 +507,9 @@ export function NativeAlbumPickerSheet({
             type="button"
             onClick={() => setUseOriginal((v) => !v)}
             style={{
+              minHeight: '44px',
+              minWidth: '44px',
+              padding: '0 8px',
               background: 'transparent',
               border: 'none',
               color: useOriginal ? '#10B981' : 'rgba(255,255,255,0.75)',
@@ -500,8 +542,10 @@ export function NativeAlbumPickerSheet({
             }
           }}
           style={{
-            height: '36px',
-            padding: '0 16px',
+            minHeight: '44px',
+            minWidth: '44px',
+            height: '44px',
+            padding: '0 18px',
             borderRadius: '9999px',
             backgroundColor: selectedItems.length > 0 ? '#10B981' : 'rgba(16,185,129,0.35)',
             color: '#000000',
@@ -517,7 +561,35 @@ export function NativeAlbumPickerSheet({
           {selectedItems.length > 0 ? ` (${selectedItems.length})` : ''}
         </button>
       </div>
-    </div>,
-    portalTarget
+    </div>
   );
+
+  if (isModal) {
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        data-testid={testId}
+        data-matrix-presentation="modal"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 10500,
+          backgroundColor: 'rgba(0,0,0,0.72)',
+          backdropFilter: 'blur(10px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px 16px',
+          overscrollBehavior: 'none',
+        }}
+      >
+        {pickerPanel}
+      </div>,
+      portalTarget,
+    );
+  }
+
+  return createPortal(pickerPanel, portalTarget);
 }

@@ -57,3 +57,12 @@ export {
 } from './SofaYesQuickChatWidget';
 
 export { useScrollToTop, installGlobalTapToTop, scrollElementToTop, findPrimaryScrollTarget, isTapToTopInteractiveTarget, type UseScrollToTopOptions } from './useScrollToTop';
+
+export {
+  detectOverlayPresentationMode,
+  isDesktopClientRuntime,
+  isMobileNativeAppRuntime,
+  useOverlayPresentationMode,
+  computeSheetGeometry,
+  type OverlayPresentationMode,
+} from './platformMode';

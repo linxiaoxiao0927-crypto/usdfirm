@@ -19,7 +19,7 @@ export interface SpringSegmentedTabsProps<T extends string = string> {
   /** Fires immediately on pointerdown before click commit for local-first prefetching. */
   onPrefetch?: (id: T) => void;
   variant?: 'scrollable' | 'segmented';
-  tone?: 'light-pill' | 'emerald-pill' | 'surface-pill';
+  tone?: 'light-pill' | 'emerald-pill' | 'accent-pill' | 'surface-pill';
   className?: string;
   ariaLabel?: string;
   testId?: string;
@@ -34,7 +34,7 @@ const TONE_STYLES: Record<
     inactiveColor: string;
   }
 > = {
-  // 全部使用主题变量：随「纯黑 / 亮白 / 彩色」主题整套切换，深色作用域内自动回到深色原貌
+  // 全部使用主题变量：随「亮白 / 黑色 / 深灰」×「6 突出色」整套联动，高亮胶囊恒为纯白文字
   'light-pill': {
     trackBg: 'color-mix(in oklab, var(--color-white, #fff) 5%, transparent)',
     pillBg: 'var(--color-white, #ffffff)',
@@ -43,15 +43,21 @@ const TONE_STYLES: Record<
   },
   'emerald-pill': {
     trackBg: 'var(--bg-secondary, #121214)',
-    pillBg: '#10B981',
+    pillBg: 'var(--accent, #059669)',
     activeColor: '#FFFFFF',
-    inactiveColor: 'color-mix(in oklab, var(--color-white, #fff) 72%, transparent)',
+    inactiveColor: 'color-mix(in oklab, var(--text-primary, #ffffff) 72%, transparent)',
+  },
+  'accent-pill': {
+    trackBg: 'var(--bg-secondary, #121214)',
+    pillBg: 'var(--accent, #059669)',
+    activeColor: '#FFFFFF',
+    inactiveColor: 'color-mix(in oklab, var(--text-primary, #ffffff) 72%, transparent)',
   },
   'surface-pill': {
     trackBg: 'var(--bg-secondary, #121214)',
     pillBg: 'var(--bg-tertiary, #1C1C1E)',
-    activeColor: 'var(--color-white, #ffffff)',
-    inactiveColor: 'color-mix(in oklab, var(--color-white, #fff) 62%, transparent)',
+    activeColor: 'var(--text-primary, #ffffff)',
+    inactiveColor: 'color-mix(in oklab, var(--text-primary, #ffffff) 62%, transparent)',
   },
 };
 
@@ -164,7 +170,7 @@ export function SpringSegmentedTabs<T extends string = string>({
         padding: '4px',
         borderRadius: '9999px',
         backgroundColor: colors.trackBg,
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
         overflowX: variant === 'scrollable' ? 'auto' : 'hidden',
         overflowY: 'hidden',
         whiteSpace: 'nowrap',

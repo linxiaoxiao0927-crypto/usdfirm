@@ -9,7 +9,7 @@
   "tokenEndpoint": "http://localhost:3001/api/oauth/sofayes/token",
   "userInfoEndpoint": "http://localhost:3001/api/oauth/sofayes/userinfo",
   "sdkScriptUrl": "http://localhost:3001/api/oauth/sofayes/sdk.js",
-  "adminConsoleUrl": "http://localhost:3001/?admin=asdcoin-admin&view=matrix_admin_union",
+  "adminConsoleUrl": "https://admin.shinemight.com/?admin=asdcoin-admin&view=matrix_admin_union",
   "supportedLoginChannels": [
     "sofayes",
     "google",
@@ -27,5 +27,7 @@
     "Skin & Theme Color Palette Controller",
     "Admin Analytics & Telemetry",
     "RBAC & Security Audit"
-  ]
+  ],
+  "domainAdminUrl": "https://admin.asdcoin.com",
+  "onoffUrl": "https://admin.asdcoin.com/onoff"
 }

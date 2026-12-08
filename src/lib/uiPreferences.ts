@@ -18,6 +18,15 @@ export interface AccentSkinOption {
   onAccentHex: string;
 }
 
+export const MATRIX_ACCENT_HEX_MAP: Record<string, { hex: string; soft: string }> = {
+  blue: { hex: '#007AFF', soft: 'rgba(0, 122, 255, 0.16)' },
+  green: { hex: '#059669', soft: 'rgba(5, 150, 105, 0.16)' },
+  orange: { hex: '#EA580C', soft: 'rgba(234, 88, 12, 0.16)' },
+  red: { hex: '#DC2626', soft: 'rgba(220, 38, 38, 0.16)' },
+  purple: { hex: '#7C3AED', soft: 'rgba(124, 58, 237, 0.16)' },
+  amber: { hex: '#B45309', soft: 'rgba(180, 83, 9, 0.16)' },
+};
+
 export const UI_SCALE_OPTIONS: UiScaleOption[] = [
   { value: 85, zh: '85% · 超宽视野', en: '85% · Ultra Compact' },
   { value: 90, zh: '90% · 紧凑信息流', en: '90% · Compact' },
@@ -31,44 +40,44 @@ export const UI_SCALE_OPTIONS: UiScaleOption[] = [
 
 export const ACCENT_SKIN_OPTIONS: AccentSkinOption[] = [
   {
-    id: 'emerald',
-    zh: '音乐曜石翡翠',
-    en: 'Music Emerald Matrix',
+    id: 'ios_blue',
+    zh: '极光蓝',
+    en: 'Aurora Blue',
     badgeZh: '默认主色',
     badgeEn: 'Default',
-    hex: '#00DC6D',
-    soft: 'rgba(0, 220, 109, 0.15)',
-    onAccentHex: '#090A0F',
+    hex: '#007AFF',
+    soft: 'rgba(0, 122, 255, 0.16)',
+    onAccentHex: '#FFFFFF',
+  },
+  {
+    id: 'emerald',
+    zh: '翡翠绿',
+    en: 'Emerald Green',
+    badgeZh: '翡翠绿',
+    badgeEn: 'Green',
+    hex: '#059669',
+    soft: 'rgba(5, 150, 105, 0.16)',
+    onAccentHex: '#FFFFFF',
   },
   {
     id: 'amber',
-    zh: '香槟暖金',
-    en: 'Champagne Gold',
+    zh: '琥珀金',
+    en: 'Amber Gold',
     badgeZh: '储备金',
-    badgeEn: 'Gold',
-    hex: '#D4A853',
-    soft: 'rgba(212, 168, 83, 0.15)',
-    onAccentHex: '#090A0F',
+    badgeEn: 'Amber',
+    hex: '#B45309',
+    soft: 'rgba(180, 83, 9, 0.16)',
+    onAccentHex: '#FFFFFF',
   },
   {
     id: 'cyan',
-    zh: '青黛墨绿',
-    en: 'Teal Matte',
-    badgeZh: '极简青',
-    badgeEn: 'Teal',
-    hex: '#2DD4BF',
-    soft: 'rgba(45, 212, 191, 0.15)',
-    onAccentHex: '#090A0F',
-  },
-  {
-    id: 'ios_blue',
-    zh: '峡湾灰蓝',
-    en: 'Fjord Slate',
-    badgeZh: '低饱和',
-    badgeEn: 'Slate',
-    hex: '#93C5FD',
-    soft: 'rgba(147, 197, 253, 0.15)',
-    onAccentHex: '#090A0F',
+    zh: '星云紫',
+    en: 'Nebula Purple',
+    badgeZh: '星云紫',
+    badgeEn: 'Purple',
+    hex: '#7C3AED',
+    soft: 'rgba(124, 58, 237, 0.16)',
+    onAccentHex: '#FFFFFF',
   },
 ];
 
@@ -81,7 +90,7 @@ export interface UiPrefsState {
 
 export const DEFAULT_UI_PREFS: UiPrefsState = {
   scalePct: 100,
-  skin: 'emerald',
+  skin: 'ios_blue',
   swipeEnabled: true,
   compactMode: false,
 };
@@ -127,9 +136,21 @@ export function applyUiPrefs(prefs: UiPrefsState): void {
   const skinCfg =
     ACCENT_SKIN_OPTIONS.find((s) => s.id === prefs.skin) ||
     ACCENT_SKIN_OPTIONS[0];
-  root.style.setProperty('--sm-accent', skinCfg.hex);
-  root.style.setProperty('--sm-accent-soft', skinCfg.soft);
-  root.style.setProperty('--sm-accent-text', skinCfg.onAccentHex);
+  let accentHex = skinCfg.hex;
+  let accentSoft = skinCfg.soft;
+  try {
+    const matrixAccent =
+      root.getAttribute('data-matrix-accent') ||
+      window.localStorage.getItem('shinemight_matrix_accent_v3') ||
+      '';
+    if (matrixAccent && MATRIX_ACCENT_HEX_MAP[matrixAccent]) {
+      accentHex = MATRIX_ACCENT_HEX_MAP[matrixAccent].hex;
+      accentSoft = MATRIX_ACCENT_HEX_MAP[matrixAccent].soft;
+    }
+  } catch {}
+  root.style.setProperty('--sm-accent', accentHex);
+  root.style.setProperty('--sm-accent-soft', accentSoft);
+  root.style.setProperty('--sm-accent-text', '#FFFFFF');
   root.dataset.smSkin = skinCfg.id;
   root.dataset.smCompact = prefs.compactMode ? '1' : '0';
 }
@@ -162,14 +183,16 @@ export const UI_PREF_BOOTSTRAP_SCRIPT = `(() => {
     var root = document.documentElement;
     root.style.setProperty("--sofa-ui-scale", String(pct / 100));
     root.style.fontSize = (16 * pct / 100) + "px";
-    var skins = {
-      emerald: ["#00DC6D", "rgba(0,220,109,0.15)", "#090A0F"],
-      amber: ["#D4A853", "rgba(212,168,83,0.15)", "#090A0F"],
-      cyan: ["#2DD4BF", "rgba(45,212,191,0.15)", "#090A0F"],
-      ios_blue: ["#93C5FD", "rgba(147,197,253,0.15)", "#090A0F"]
+    var accents = {
+      blue: ["#007AFF", "rgba(0,122,255,0.16)", "#FFFFFF"],
+      green: ["#059669", "rgba(5,150,105,0.16)", "#FFFFFF"],
+      orange: ["#EA580C", "rgba(234,88,12,0.16)", "#FFFFFF"],
+      red: ["#DC2626", "rgba(220,38,38,0.16)", "#FFFFFF"],
+      purple: ["#7C3AED", "rgba(124,58,237,0.16)", "#FFFFFF"],
+      amber: ["#B45309", "rgba(180,83,9,0.16)", "#FFFFFF"]
     };
-    var sk = window.localStorage.getItem("${STORAGE_SKIN_KEY}") || "emerald";
-    var cfg = skins[sk] || skins.emerald;
+    var ma = window.localStorage.getItem("shinemight_matrix_accent_v3") || "blue";
+    var cfg = accents[ma] || accents.blue;
     root.style.setProperty("--sm-accent", cfg[0]);
     root.style.setProperty("--sm-accent-soft", cfg[1]);
     root.style.setProperty("--sm-accent-text", cfg[2]);

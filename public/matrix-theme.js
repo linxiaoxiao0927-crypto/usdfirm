@@ -312,6 +312,7 @@
       };
     },
   };
+  if (!window.MatrixTheme) window.MatrixTheme = window.ShineMightTheme;
 
   /* Mount Shadow-DOM Topbar Palette Switcher (Auto-docks into site top header/nav Row 1; NEVER bottom-left floating dot) */
   function isHorizontalFlex(el) {
@@ -1021,6 +1022,85 @@
       if (!header || isInteractive(e.target, header)) return;
       if (scrollToTop(null, header)) e.stopPropagation();
     }, false);
+  }
+  if (!window.__SM_UNIVERSAL_WHEEL_DELEGATED__) {
+    window.__SM_UNIVERSAL_WHEEL_DELEGATED__ = true;
+    (function () {
+      function isAdminPageContext() {
+        try {
+          var h = (window.location.hostname || '').toLowerCase();
+          var p = (window.location.pathname || '').toLowerCase();
+          if (h.indexOf('admin.') === 0 || p === '/admin' || p.indexOf('/admin/') === 0) return true;
+          if (document.querySelector('[data-testid="admin-sidebar"]')) return true;
+        } catch (_) {}
+        return false;
+      }
+      function canElScrollY(el, dy) {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.scrollHeight <= el.clientHeight + 2) return false;
+        var cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        var oy = cs.overflowY;
+        if (oy !== 'auto' && oy !== 'scroll' && oy !== 'overlay') return false;
+        return dy > 0 ? (el.scrollTop + el.clientHeight < el.scrollHeight - 1) : (el.scrollTop > 1);
+      }
+      function isRootDocScrollable() {
+        var se = document.scrollingElement || document.documentElement;
+        if (!se || se.scrollHeight <= se.clientHeight + 2) return false;
+        var hs = window.getComputedStyle(document.documentElement);
+        var bs = document.body ? window.getComputedStyle(document.body) : null;
+        if (hs.overflowY === 'hidden' || (bs && bs.overflowY === 'hidden')) return false;
+        return true;
+      }
+      function findFallbackScrollContainer(scopeRoot, dy) {
+        var scope = scopeRoot || document.body;
+        if (!scope) return null;
+        var prims = scope.querySelectorAll('[data-scroll-container="primary"], #mainColumn, main');
+        for (var i = prims.length - 1; i >= 0; i--) {
+          if (canElScrollY(prims[i], dy)) {
+            var pr = prims[i].getBoundingClientRect();
+            if (pr.width >= 200 && pr.height >= 160) return prims[i];
+          }
+        }
+        var candidates = scope.querySelectorAll('*');
+        var best = null, bestArea = -1;
+        for (var j = 0; j < candidates.length; j++) {
+          var el = candidates[j];
+          if (el.getAttribute && (el.getAttribute('data-scroll-aux') === 'true' || el.getAttribute('data-scroll-container') === 'aux')) continue;
+          if (!canElScrollY(el, dy)) continue;
+          var r = el.getBoundingClientRect();
+          if (r.width < 220 || r.height < 180) continue;
+          if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) continue;
+          var area = r.width * r.height + (el.tagName === 'MAIN' ? 1e7 : 0);
+          if (area > bestArea) { bestArea = area; best = el; }
+        }
+        return best;
+      }
+      window.addEventListener('wheel', function (e) {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.25) return;
+        if (isAdminPageContext()) return;
+        var rawTarget = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement);
+        if (!rawTarget) return;
+        if (rawTarget.closest && rawTarget.closest('canvas, input[type="range"], [data-no-universal-scroll]')) return;
+        var dy = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY);
+        var node = rawTarget;
+        while (node && node !== document.documentElement) {
+          if (canElScrollY(node, dy)) return;
+          node = node.parentElement;
+        }
+        var openModal = (rawTarget.closest && rawTarget.closest('[role="dialog"][aria-modal="true"], .sheet-panel.open, .sm-modal-backdrop.open')) ||
+          document.querySelector('[role="dialog"][aria-modal="true"], .sheet-panel.open');
+        if (!openModal && isRootDocScrollable()) return;
+        var target = findFallbackScrollContainer(openModal || document.body, dy);
+        if (!target) return;
+        var before = target.scrollTop;
+        target.scrollTop = before + dy;
+        if (target.scrollTop !== before) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    })();
   }
   if (document.readyState === 'complete' || document.readyState === 'interactive') {
     scheduleMount();

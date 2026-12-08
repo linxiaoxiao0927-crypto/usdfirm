@@ -5,16 +5,19 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 /**
- * ShineMight OS Unified Edge Gate, Canonical /test/* Namespace & Zero-CLS A/B/C Engine v2.0
+ * ShineMight OS Unified Edge Gate, Canonical /test/* Namespace & Zero-CLS A-F (6-Variant) Engine v2.1
  * Single Source of Truth: ~/shinemight-hq/packages/matrix-stealth-edge/core-template.js
  */
 
 const GATE_CACHE = new Map();
 const PASS_CACHE = new Map();
+const SVC_TOKEN_CACHE = new Map();
 const CACHE_TTL_MS = 3000;
 
-const ALLOWED_MODES = ['maintenance', 'brand', 'canary', 'ab_live', 'live'];
-const ALLOWED_VARIANTS = ['a', 'b', 'c'];
+const ALLOWED_MODES = ['maintenance', 'brand', 'test_open', 'canary', 'ab_live', 'live'];
+const ALLOWED_VARIANTS = ['a', 'b', 'c', 'd', 'e', 'f'];
+const SINGLE_LETTER_RE = /^[a-z]$/;
+const ALL_LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
 const BU02_DOMAINS = new Set([
   'xpayes.com',
   'itisdeal.com',
@@ -22,16 +25,31 @@ const BU02_DOMAINS = new Set([
   'itiscoin.com',
   'asdcoin.com',
 ]);
+// Founder-approved Non-FinMatrix writable allowlist for TASK-086 ServiceToken writes
+const DEFAULT_TOKEN_WRITABLE_ALLOWLIST = [
+  'sofayes.com',
+  'dezi.life',
+  'dcdy.life',
+  'lookplum.com',
+  'trelry.com',
+  'skomolr.com',
+  'hmm.sale',
+  'sheng.sale',
+];
 
 const STATIC_EXT_RE = /\.(?:js|mjs|cjs|css|map|png|jpg|jpeg|gif|webp|avif|svg|ico|woff|woff2|ttf|otf|eot|mp4|webm|m4s|m3u8|ts|mp3|wav|ogg|aac|flac|pdf|zip|wasm|json|xml|txt|vtt)$/i;
 const BOT_UA_RE = /(?:Googlebot|bingbot|Baiduspider|YandexBot|DuckDuckBot|Slurp|Applebot|Twitterbot|facebookexternalhit|LinkedInBot|Slackbot|Discordbot|TelegramBot|WhatsApp)/i;
-const STRICT_CRAWLER_UA_RE = /(?:Googlebot|Google-InspectionTool|GoogleOther|AdsBot-Google|APIs-Google|Mediapartners-Google|Storebot-Google|Baiduspider|Bingbot|msnbot|BingPreview|Bytespider|Sogou|360Spider|YisouSpider|HaoSouSpider|Shenma|YandexBot|DuckDuckBot|Slurp|Applebot|Applebot-Extended|GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Amazonbot|Meta-ExternalAgent|facebookexternalhit|Twitterbot|LinkedInBot|TelegramBot|WhatsApp|Slackbot|Discordbot|AhrefsBot|SemrushBot|MJ12bot|DotBot|PetalBot|BLEXBot|DataForSeoBot|ZoominfoBot|Scrapy|HeadlessChrome|PhantomJS)/i;
+const STRICT_CRAWLER_UA_RE = /(?:Googlebot|Google-InspectionTool|GoogleOther|Google-Extended|AdsBot-Google|APIs-Google|Mediapartners-Google|Storebot-Google|Baiduspider|Bingbot|msnbot|BingPreview|Bytespider|Sogou|360Spider|YisouSpider|HaoSouSpider|Shenma|YandexBot|DuckDuckBot|Slurp|Applebot|Applebot-Extended|GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|Claude-SearchBot|Claude-User|anthropic\.com|SparixEmailScraper|PerplexityBot|Perplexity-User|CCBot|Amazonbot|Meta-ExternalAgent|FacebookBot|facebookexternalhit|Twitterbot|LinkedInBot|TelegramBot|WhatsApp|Slackbot|Discordbot|AhrefsBot|SemrushBot|MJ12bot|DotBot|PetalBot|BLEXBot|DataForSeoBot|ZoominfoBot|Scrapy|HeadlessChrome|PhantomJS)/i;
+const ADMIN_PROXY_UA_RE = /^ShineMight-(?:EdgeAdminProxy|SRE)(?:\/[\d.]+)?$/i;
+const ADMIN_STRICT_BOT_RE = /(?:Googlebot|Google-InspectionTool|GoogleOther|Google-Extended|AdsBot-Google|APIs-Google|Mediapartners-Google|Storebot-Google|Baiduspider|Bingbot|msnbot|BingPreview|Bytespider|Sogou|360Spider|YisouSpider|HaoSouSpider|Shenma|YandexBot|DuckDuckBot|Slurp|Applebot|Applebot-Extended|GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|Claude-SearchBot|Claude-User|anthropic\.com|SparixEmailScraper|PerplexityBot|Perplexity-User|CCBot|Amazonbot|Meta-ExternalAgent|FacebookBot|facebookexternalhit|Twitterbot|LinkedInBot|TelegramBot|WhatsApp|Slackbot|Discordbot|Diffbot|AhrefsBot|SemrushBot|MJ12bot|DotBot|PetalBot|BLEXBot|DataForSeoBot|ZoominfoBot|SeznamBot|Screaming\s*Frog|SiteAuditBot|Scrapy|python-requests|python-urllib|aiohttp|httpx|urllib3|(?:^|[\s/])curl(?:\/|$|\s)|Wget\/|(?:^|\s)wget(?:\s|$)|Go-http-client|Java\/|libwww-perl|okhttp|axios\/|node-fetch|undici|got\/|superagent|Apache-HttpClient|HTTPie|PostmanRuntime|Insomnia|RestSharp|GuzzleHttp|Faraday|Mechanize|HeadlessChrome|PhantomJS|Selenium|Puppeteer|Playwright|WebDriver|HTTrack|Nikto|sqlmap|Nmap|masscan|Nuclei|zgrab|Censys|Shodan)/i;
 const STRICT_NOINDEX_HEADER = 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai';
 const STRICT_ROBOTS_TXT = [
   'User-agent: *',
   'Disallow: /',
   '',
   'User-agent: Googlebot',
+  'Disallow: /',
+  'User-agent: Google-Extended',
   'Disallow: /',
   'User-agent: Baiduspider',
   'Disallow: /',
@@ -59,9 +77,13 @@ const STRICT_ROBOTS_TXT = [
   'Disallow: /',
   'User-agent: ClaudeBot',
   'Disallow: /',
+  'User-agent: Claude-Web',
+  'Disallow: /',
   'User-agent: anthropic-ai',
   'Disallow: /',
   'User-agent: PerplexityBot',
+  'Disallow: /',
+  'User-agent: Perplexity-User',
   'Disallow: /',
   'User-agent: CCBot',
   'Disallow: /',
@@ -73,20 +95,36 @@ const STRICT_ROBOTS_TXT = [
   'Disallow: /',
   'User-agent: SemrushBot',
   'Disallow: /',
+  'User-agent: PetalBot',
+  'Disallow: /',
+  'User-agent: Scrapy',
+  'Disallow: /',
   '',
 ].join('\n');
 
 function normalizeHost(rawHost) {
-  let h = String(rawHost || '').toLowerCase().trim().split(':')[0];
+  let h = String(rawHost || '').toLowerCase().trim().split(':')[0].replace(/\.+$/, '');
   if (h.startsWith('www.')) h = h.slice(4);
-  if (h === 'data.shinemight.com' || h === 'admin.shinemight.com') return 'shinemight.com';
-  if (h === 'ytdlp.hllo.cn') return 'hllo.cn';
-  if (h === 'cut.sofayes.com' || h === 'sofayes-cut.pages.dev' || h.endsWith('.sofayes-cut.pages.dev')) {
-    return 'sofacut.sofayes.com';
+  if (h === 'data.shinemight.com') return 'shinemight.com';
+  if (h.startsWith('admin.') && h.split('.').length >= 3) {
+    return h.slice(6);
   }
-  if (h.endsWith('.vercel.app')) {
+  if (h === 'infra.shinemight.com') return 'ainfrai.com';
+  if (h === 'ytdlp.hllo.cn') return 'hllo.cn';
+  if (
+    h === 'sofacut.com' ||
+    h === 'sofacut.sofayes.com' ||
+    h === 'cut.sofayes.com' ||
+    h === 'sofayes-cut.pages.dev' ||
+    h.endsWith('.sofayes-cut.pages.dev')
+  ) {
+    return 'sofacut.com';
+  }
+  if (h.endsWith('.vercel.app') || h.endsWith('.pages.dev')) {
     if (h.startsWith('sofayes-music')) return 'cloud-music.sofayes.com';
-    const slug = (h.split('.')[0] || '').split('-')[0];
+    const parts = h.split('.');
+    const hostLabel = h.endsWith('.pages.dev') && parts.length >= 4 ? parts[parts.length - 3] : parts[0];
+    const slug = (hostLabel || '').split('-')[0];
     const vercelMap = {
       sofayes: 'sofayes.com',
       marrychat: 'marrychat.com',
@@ -112,6 +150,12 @@ function normalizeHost(rawHost) {
       alledu: 'alledu.xyz',
       xteacher: 'xteacher.xyz',
       hllo: 'hllo.cn',
+      setupyes: 'setupyes.com',
+      taxyes: 'taxyesai.com',
+      uptoyes: 'uptoyes.com',
+      dcdy: 'dcdy.life',
+      sheng: 'sheng.sale',
+      ainfrai: 'ainfrai.com',
     };
     if (vercelMap[slug]) return vercelMap[slug];
   }
@@ -125,9 +169,10 @@ function publicHostForDomain(domain) {
 
 function fallbackBrandFromHost(domain) {
   const map = {
-    'sofayes.com': ['SofaYes', 'SofaYes'],
-    'music.sofayes.com': ['沙发耶音乐 SofaMusic', 'SofaMusic'],
-    'cloud-music.sofayes.com': ['沙发耶音乐云端版', 'SofaMusic Cloud'],
+    'sofayes.com': ['沙发 SofaYes', 'SofaYes'],
+    'music.sofayes.com': ['沙发音乐 SofaMusic', 'SofaMusic'],
+    'cloud-music.sofayes.com': ['沙发音乐云端版', 'SofaMusic Cloud'],
+    'sofacut.com': ['沙发剪 SofaCut', 'SofaCut'],
     'sofacut.sofayes.com': ['沙发剪 SofaCut', 'SofaCut'],
     'marrychat.com': ['MarryChat', 'MarryChat'],
     'novelyes.com': ['NovelYes', 'NovelYes'],
@@ -155,6 +200,12 @@ function fallbackBrandFromHost(domain) {
     'ailedu.xyz': ['AilEdu', 'AilEdu'],
     'xteacher.xyz': ['XTeacher', 'XTeacher'],
     'hllo.cn': ['Hllo', 'Hllo'],
+    'setupyes.com': ['SetupYes 注册易', 'SetupYes'],
+    'taxyesai.com': ['TaxYes 税易', 'TaxYes'],
+    'uptoyes.com': ['UptoYes 达易', 'UptoYes'],
+    'dcdy.life': ['肚肠得意 DCDY', 'DCDY'],
+    'sheng.sale': ['省手 SHENGSALE', 'ShengSale'],
+    'ainfrai.com': ['AInfra AI', 'AInfra'],
   };
   if (map[domain]) return map[domain];
   const base = domain.split('.')[0] || 'Service';
@@ -164,16 +215,20 @@ function fallbackBrandFromHost(domain) {
 
 const BRAND_DESC_MAP = {
   'sofayes.com': [
-    'SofaYes 超级生态入口，集合即时通讯、音视频内容、AI 互动学习与生活服务。',
-    'SofaYes is an integrated app combining messaging, media creation, AI learning, and daily services.',
+    '沙发 SofaYes：像坐沙发般松弛的超级生活空间——「沙发」休闲互动与首评社区、「收发」即时通讯、「首发」视频文字新闻与严选商品。',
+    'SofaYes: a relaxed digital home for instant messaging, first-release video/articles/news/commerce, and lounge community.',
   ],
   'music.sofayes.com': [
-    '沙发耶音乐 SofaMusic：云端无损曲库、听歌识曲与 iOS/桌面原生直连空间。',
+    '沙发音乐 SofaMusic：云端无损曲库、听歌识曲与 iOS/桌面原生直连空间。',
     'SofaMusic: cloud lossless catalog, audio recognition, and native app hub.',
   ],
   'cloud-music.sofayes.com': [
-    '沙发耶音乐云端版：全网直连曲库节点与移动端安装包在线分发中心。',
+    '沙发音乐云端版：全网直连曲库节点与移动端安装包在线分发中心。',
     'SofaMusic Cloud: global catalog sync node and mobile app OTA distribution.',
+  ],
+  'sofacut.com': [
+    '沙发剪 SofaCut：AI 智能视频剪辑、多轨时间轴、全端客户端与 WebCodecs 极速成片工坊。',
+    'SofaCut: AI-native video editor, multitrack studio, and cross-platform creative suite.',
   ],
   'sofacut.sofayes.com': [
     '沙发剪 SofaCut：AI 智能视频剪辑、多轨时间轴与 WebCodecs 极速成片工坊。',
@@ -275,18 +330,186 @@ const BRAND_DESC_MAP = {
     'Hllo 轻量化媒体实用工具实验站点。',
     'Hllo is an experimental lightweight media utility site.',
   ],
+  'setupyes.com': [
+    'SetupYes 注册易：全球公司极速设立、海外秘书地址与合规税号办理平台。',
+    'SetupYes provides streamlined global company formation and entity compliance workflows.',
+  ],
+  'taxyesai.com': [
+    'TaxYes 税易：面向跨境贸易的 AI 全球税务路由与合规测算引擎。',
+    'TaxYes is an AI-assisted cross-border tax routing and compliance engine.',
+  ],
+  'uptoyes.com': [
+    'UptoYes 达易：智能跨境物流集运、透明包税清关与全链路节点追踪服务。',
+    'UptoYes provides smart cross-border consolidation, transparent DDP clearance, and tracking.',
+  ],
+  'dcdy.life': [
+    '肚肠得意火锅：嘚滋餐饮旗下生鲜现切火锅品牌官方门户。',
+    'Duchang Deyi is a fresh-cut hotpot brand under Dezi Dining Group.',
+  ],
+  'sheng.sale': [
+    '省手 SHENGSALE：数字权益直充、C2M 跨境特卖与供应链集采平台。',
+    'ShengSale offers verified digital vouchers and C2M curated deals.',
+  ],
+  'ainfrai.com': [
+    'AInfra AI 底层基础设施、模型推理路由与节点观测储备门户。',
+    'AInfra is an AI infrastructure portal for inference routing and node telemetry.',
+  ],
 };
+
+const TRUSTED_PREVIEW_ORIGIN_SUFFIXES = [
+  'vercel.app',
+  'pages.dev',
+  'workers.dev',
+  'run.app',
+  'seeok.cn',
+  'ailedu.xyz',
+];
+
+function isTrustedOriginHost(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/\.+$/, '');
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return false;
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(h) || h.includes(':')) return false;
+  for (const suffix of TRUSTED_PREVIEW_ORIGIN_SUFFIXES) {
+    if (h === suffix || h.endsWith(`.${suffix}`)) return true;
+  }
+  for (const matrixDom of Object.keys(BRAND_DESC_MAP)) {
+    const d = matrixDom.toLowerCase();
+    if (h === d || h.endsWith(`.${d}`)) return true;
+  }
+  const extraRaw = String(process.env.STEALTH_EXTRA_TRUSTED_ORIGIN_SUFFIXES || '').trim();
+  if (extraRaw) {
+    for (const part of extraRaw.split(',')) {
+      const sfx = part.trim().toLowerCase().replace(/^\.+/, '');
+      if (sfx && (h === sfx || h.endsWith(`.${sfx}`))) return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeOriginUrl(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  if (!/^https:\/\//i.test(s)) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:') return '';
+    if (u.username || u.password) return '';
+    if (!isTrustedOriginHost(u.hostname)) return '';
+    return u.origin;
+  } catch {
+    return '';
+  }
+}
+
+function defaultRouteSwitches(variants) {
+  const vList = Array.isArray(variants) ? variants : [];
+  const originOf = (k) => {
+    const found = vList.find((x) => x && String(x.key || '').toLowerCase() === k);
+    return found && found.origin ? sanitizeOriginUrl(found.origin) : '';
+  };
+  return {
+    test_root: { enabled: false, origin: '' },
+    test_dirs: ALLOWED_VARIANTS.map((k) => ({
+      key: k,
+      enabled: false,
+      origin: originOf(k),
+      label: '',
+    })),
+    prod_dirs: [],
+  };
+}
+
+function normalizeDirEntries(list, fallbackList) {
+  if (!Array.isArray(list)) return fallbackList;
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const k = String(item.key || '').toLowerCase().trim();
+    if (!SINGLE_LETTER_RE.test(k) || seen.has(k)) continue;
+    seen.add(k);
+    out.push({
+      key: k,
+      enabled: Boolean(item.enabled),
+      origin: sanitizeOriginUrl(item.origin || ''),
+      label: String(item.label || '').trim().slice(0, 40),
+    });
+  }
+  out.sort((x, y) => x.key.localeCompare(y.key));
+  return out;
+}
+
+function normalizeRouteSwitches(raw, variants) {
+  const def = defaultRouteSwitches(variants);
+  if (!raw || typeof raw !== 'object') return def;
+  const tr = raw.test_root && typeof raw.test_root === 'object'
+    ? {
+        enabled: Boolean(raw.test_root.enabled),
+        origin: sanitizeOriginUrl(raw.test_root.origin || ''),
+      }
+    : def.test_root;
+  const testDirs = Array.isArray(raw.test_dirs)
+    ? normalizeDirEntries(raw.test_dirs, def.test_dirs)
+    : def.test_dirs;
+  const prodDirs = Array.isArray(raw.prod_dirs)
+    ? normalizeDirEntries(raw.prod_dirs, [])
+    : [];
+  return {
+    test_root: tr,
+    test_dirs: testDirs,
+    prod_dirs: prodDirs,
+  };
+}
+
+function hasAnyDirEnabled(rs) {
+  if (!rs || typeof rs !== 'object') return false;
+  if (rs.test_root && rs.test_root.enabled) return true;
+  if (Array.isArray(rs.test_dirs) && rs.test_dirs.some((d) => d && d.enabled)) return true;
+  if (Array.isArray(rs.prod_dirs) && rs.prod_dirs.some((d) => d && d.enabled)) return true;
+  return false;
+}
+
+const PRIMARY_PUBLIC_SUBDOMAINS = new Set([
+  'wm.dezi.life',
+  'music.sofayes.com',
+  'cloud-music.sofayes.com',
+]);
+
+function isPrimaryPublicHost(hostLower, canonicalDomain) {
+  const h = String(hostLower || '').toLowerCase().trim();
+  const d = String(canonicalDomain || '').toLowerCase().trim();
+  if (!h || !d) return false;
+  if (
+    h === 'admin.shinemight.com' ||
+    h === 'data.shinemight.com' ||
+    h.endsWith('.vercel.app') ||
+    h.endsWith('.pages.dev') ||
+    h.endsWith('.workers.dev') ||
+    h === 'localhost' ||
+    h === '127.0.0.1'
+  ) {
+    return false;
+  }
+  if (PRIMARY_PUBLIC_SUBDOMAINS.has(h) && h === d) return true;
+  const domLabels = d.split('.').filter(Boolean);
+  if (domLabels.length > 2) return false;
+  return h === d || h === `www.${d}`;
+}
 
 function defaultVariants() {
   return [
     { key: 'a', label_zh: '方案 A (基准)', label_en: 'Variant A (Control)', weight: 100, origin: '' },
     { key: 'b', label_zh: '方案 B', label_en: 'Variant B', weight: 0, origin: '' },
     { key: 'c', label_zh: '方案 C', label_en: 'Variant C', weight: 0, origin: '' },
+    { key: 'd', label_zh: '方案 D', label_en: 'Variant D', weight: 0, origin: '' },
+    { key: 'e', label_zh: '方案 E', label_en: 'Variant E', weight: 0, origin: '' },
+    { key: 'f', label_zh: '方案 F', label_en: 'Variant F', weight: 0, origin: '' },
   ];
 }
 
 function defaultGate(domain) {
   const [bzh, ben] = fallbackBrandFromHost(domain);
+  const vars = defaultVariants();
   return {
     domain,
     project_key: domain.split('.')[0] || 'app',
@@ -305,7 +528,8 @@ function defaultGate(domain) {
     exp_salt: 's1',
     default_variant: 'a',
     canary_percent: 0,
-    variants: defaultVariants(),
+    variants: vars,
+    route_switches: defaultRouteSwitches(vars),
   };
 }
 
@@ -321,7 +545,7 @@ function normalizeVariants(raw) {
         label_zh: String(item.label_zh || item.label || `方案 ${k.toUpperCase()}`),
         label_en: String(item.label_en || item.label || `Variant ${k.toUpperCase()}`),
         weight: Math.max(0, Math.min(100, Math.round(Number(item.weight) || 0))),
-        origin: String(item.origin || '').trim().replace(/\/+$/, ''),
+        origin: sanitizeOriginUrl(item.origin || ''),
       };
     }
   }
@@ -359,11 +583,13 @@ async function fetchGatePolicy(domain) {
     if (!data || typeof data !== 'object' || !data.mode) {
       return defaultGate(domain);
     }
+    const normVars = normalizeVariants(data.variants);
     const merged = {
       ...defaultGate(domain),
       ...data,
       domain: data.domain || domain,
-      variants: normalizeVariants(data.variants),
+      variants: normVars,
+      route_switches: normalizeRouteSwitches(data.route_switches, normVars),
     };
     GATE_CACHE.set(domain, { ts: now, data: merged });
     return merged;
@@ -501,6 +727,90 @@ async function verifyAdminSession(cookieVal) {
   return timingSafeEq(expected, sig);
 }
 
+function getRequestHostLower(request) {
+  let urlHost = '';
+  try {
+    urlHost = new URL(request.url).hostname;
+  } catch {}
+  const rawHost =
+    (request &&
+      request.headers &&
+      (request.headers.get('x-sm-orig-host') ||
+        request.headers.get('x-forwarded-host') ||
+        request.headers.get('host'))) ||
+    urlHost;
+  return String(rawHost || '').toLowerCase().trim().split(':')[0];
+}
+
+function getMasterCookieDomainAttr(request) {
+  const h = getRequestHostLower(request);
+  if (h === 'shinemight.com' || h.endsWith('.shinemight.com')) {
+    return '; Domain=.shinemight.com';
+  }
+  return '';
+}
+
+function appendMasterSessClearCookies(headersObj, request) {
+  headersObj.append('Set-Cookie', '__sm_master_sess=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+  const domAttr = getMasterCookieDomainAttr(request);
+  if (domAttr) {
+    headersObj.append('Set-Cookie', `__sm_master_sess=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax${domAttr}`);
+  }
+}
+
+async function isAdminRequestAuthed(request, cookies) {
+  if (cookies && cookies.__sm_master_sess && (await verifyAdminSession(cookies.__sm_master_sess))) {
+    return true;
+  }
+  const raw = request && request.headers ? (request.headers.get('cookie') || '') : '';
+  if (!raw.includes('__sm_master_sess=')) return false;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k !== '__sm_master_sess') continue;
+    let v = part.slice(idx + 1).trim();
+    try {
+      v = decodeURIComponent(v);
+    } catch {}
+    if (v && v !== (cookies && cookies.__sm_master_sess) && (await verifyAdminSession(v))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isDataHostStaticAsset(pathname) {
+  return (
+    pathname.startsWith('/assets/') ||
+    pathname === '/manifest.webmanifest' ||
+    pathname === '/manifest.json' ||
+    pathname === '/index.css' ||
+    pathname === '/theme-adaptive.generated.css' ||
+    pathname === '/matrix-theme.js' ||
+    pathname === '/matrix-qr-auth.js' ||
+    pathname === '/matrix-notifications.js' ||
+    pathname === '/matrix-rating.js' ||
+    pathname.startsWith('/favicon') ||
+    /\.(?:svg|png|ico|webp|jpg|jpeg|woff2?|ttf|css|js|mjs|map)$/i.test(pathname)
+  );
+}
+
+function injectStrictNoIndexIntoHtml(html) {
+  let out = String(html || '');
+  out = out.replace(/<meta\s+[^>]*name=["']robots["'][^>]*>/gi, '');
+  out = out.replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/gi, '');
+  out = out.replace(/<meta\s+[^>]*name=["']google-adsense-account["'][^>]*>/gi, '');
+  out = out.replace(/<script\b[^>]*pagead2\.googlesyndication\.com[^>]*><\/script>/gi, '');
+  out = out.replace(/<script\b[^>]*aiads\.chat\/sdk\/aiads\.js[^>]*><\/script>/gi, '');
+  out = out.replace(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, '');
+  const metaTag = `<meta name="robots" content="${STRICT_NOINDEX_HEADER}" />`;
+  if (/<head[^>]*>/i.test(out)) {
+    return out.replace(/<head[^>]*>/i, (m) => `${m}\n  ${metaTag}`);
+  }
+  return metaTag + out;
+}
+
 async function signL1PreviewToken(domain, expSec) {
   const secret = process.env.STEALTH_PREVIEW_SECRET;
   if (!secret) return '';
@@ -508,10 +818,144 @@ async function signL1PreviewToken(domain, expSec) {
   return `${expSec}.${sig}`;
 }
 
+const SERVICE_TOKEN_RE = /^sm_svc_v1_([a-zA-Z0-9_-]{3,48})\.([a-zA-Z0-9._-]{16,128})$/;
+
+function getGlobalTokenWritableAllowlist() {
+  const rawEnv = String(process.env.STEALTH_TOKEN_WRITABLE_DOMAINS || '').trim();
+  const sourceList = rawEnv
+    ? rawEnv.split(',').map((s) => s.trim()).filter(Boolean)
+    : DEFAULT_TOKEN_WRITABLE_ALLOWLIST;
+  const out = new Set();
+  for (const item of sourceList) {
+    if (item === '*') continue;
+    const dom = normalizeHost(item);
+    if (!dom || dom === '*' || BU02_DOMAINS.has(dom)) continue;
+    out.add(dom);
+  }
+  return out;
+}
+
+function sanitizeTokenDomainList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of rawList) {
+    const s = String(raw || '').trim();
+    if (!s || s === '*') continue;
+    const dom = normalizeHost(s);
+    if (!dom || dom === '*' || BU02_DOMAINS.has(dom) || seen.has(dom)) continue;
+    seen.add(dom);
+    out.push(dom);
+  }
+  return out;
+}
+
+async function lookupServiceTokenRecord(tokenId) {
+  const now = Date.now();
+  const cached = SVC_TOKEN_CACHE.get(tokenId);
+  if (cached && now - cached.ts < CACHE_TTL_MS) {
+    return cached.rec;
+  }
+
+  // 1) Optional hashed token ring in env (`STEALTH_SERVICE_TOKENS_JSON`) — SHA-256 hashes only
+  const envJson = String(process.env.STEALTH_SERVICE_TOKENS_JSON || '').trim();
+  if (envJson) {
+    try {
+      const parsed = JSON.parse(envJson);
+      const list = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
+      const hit = list.find((item) => item && String(item.token_id) === tokenId);
+      if (hit) {
+        SVC_TOKEN_CACHE.set(tokenId, { ts: now, rec: hit });
+        return hit;
+      }
+    } catch {}
+  }
+
+  // 2) Authoritative Supabase `stealth_service_tokens` table
+  const sbUrl = process.env.STEALTH_SUPABASE_URL || '';
+  const sbSvc = process.env.STEALTH_SUPABASE_SERVICE_KEY || '';
+  if (!sbUrl || !sbSvc) return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch(
+      `${sbUrl}/rest/v1/stealth_service_tokens?token_id=eq.${encodeURIComponent(tokenId)}&select=token_id,token_hash,label,scopes,allowed_domains,revoked,expires_at&limit=1`,
+      {
+        headers: { apikey: sbSvc, Authorization: `Bearer ${sbSvc}` },
+        cache: 'no-store',
+        signal: ctrl.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const rec = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    SVC_TOKEN_CACHE.set(tokenId, { ts: now, rec });
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves structured actor context for TASK-086 Default-Deny RBAC:
+ * - Human session (`__sm_master_sess` Cookie) -> `{ actorType: 'human', actorId: 'master_admin', ... }`
+ * - Direct `Authorization: Bearer sm_svc_v1_<token_id>.<secret>` -> SHA-256 verified ServiceToken
+ * - Unauthenticated -> `{ actorType: 'none', actorId: 'anonymous', ... }`
+ * Never accepts or issues `__sm_master_sess` for ServiceTokens.
+ */
+async function resolveStealthActor(request, cookies) {
+  if (await isAdminRequestAuthed(request, cookies)) {
+    return {
+      actorType: 'human',
+      actorId: 'master_admin',
+      tokenScopes: ['*'],
+      allowedDomains: ['*'],
+    };
+  }
+
+  const authHdr = request && request.headers ? String(request.headers.get('authorization') || '').trim() : '';
+  if (/^bearer\s+/i.test(authHdr)) {
+    const rawToken = authHdr.replace(/^bearer\s+/i, '').trim();
+    const m = rawToken.match(SERVICE_TOKEN_RE);
+    if (m) {
+      const tokenId = m[1];
+      const rec = await lookupServiceTokenRecord(tokenId);
+      if (rec && !rec.revoked && typeof rec.token_hash === 'string' && rec.token_hash.length === 64) {
+        const expOk = !rec.expires_at || Date.parse(rec.expires_at) > Date.now();
+        if (expOk) {
+          const fullHash = await sha256Hex(rawToken);
+          const secretHash = await sha256Hex(m[2]);
+          if (timingSafeEq(rec.token_hash, fullHash) || timingSafeEq(rec.token_hash, secretHash)) {
+            const scopes = Array.isArray(rec.scopes)
+              ? rec.scopes.map((s) => String(s || '').trim()).filter(Boolean)
+              : [];
+            const allowedDomains = sanitizeTokenDomainList(rec.allowed_domains);
+            return {
+              actorType: 'service_token',
+              actorId: `svc:${tokenId}`,
+              tokenId,
+              tokenScopes: scopes,
+              allowedDomains,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    actorType: 'none',
+    actorId: 'anonymous',
+    tokenScopes: [],
+    allowedDomains: [],
+  };
+}
+
 async function signL2GuestToken(domain, passId, allowedVariants, expSec) {
   const secret = process.env.STEALTH_PREVIEW_SECRET;
   if (!secret) return '';
-  const varsCsv = (allowedVariants || ['a', 'b', 'c']).join(',');
+  const varsCsv = (allowedVariants || ALLOWED_VARIANTS).join(',');
   const payload = `l2~${domain}~${passId}~${varsCsv}~${expSec}`;
   const sig = await hmacHex(secret, payload);
   return `${payload}~${sig}`;
@@ -529,14 +973,57 @@ async function isPassStillActive(passId) {
   return ok;
 }
 
+async function signDirGrantCookie(domain) {
+  const secret = process.env.STEALTH_PREVIEW_SECRET;
+  if (!secret) return '';
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const sig = await hmacHex(secret, `dirgrant|${domain}|${exp}`);
+  return `${exp}.${sig}`;
+}
+
+async function verifyDirGrantCookie(domain, cookieVal) {
+  const secret = process.env.STEALTH_PREVIEW_SECRET;
+  if (!secret || !cookieVal || typeof cookieVal !== 'string') return false;
+  const parts = cookieVal.split('.');
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  const sig = parts[1];
+  if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false;
+  const expected = await hmacHex(secret, `dirgrant|${domain}|${exp}`);
+  return timingSafeEq(expected, sig);
+}
+
+function isSubresourceOrApiRequest(request, pathname) {
+  if (
+    STATIC_EXT_RE.test(pathname) ||
+    pathname.startsWith('/_next/') ||
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/icons/') ||
+    pathname.startsWith('/fonts/') ||
+    pathname.startsWith('/api/') ||
+    pathname === '/favicon.ico' ||
+    pathname === '/favicon.svg' ||
+    pathname === '/manifest.json' ||
+    pathname === '/manifest.webmanifest'
+  ) {
+    return true;
+  }
+  const dest = (request.headers.get('sec-fetch-dest') || '').toLowerCase();
+  if (dest && dest !== 'document' && dest !== 'iframe') {
+    return true;
+  }
+  const accept = (request.headers.get('accept') || '').toLowerCase();
+  if (request.method !== 'GET' && request.method !== 'HEAD') return true;
+  if (accept && !accept.includes('text/html')) return true;
+  return false;
+}
+
 /**
- * Verifies L0 Master Session, L1 Signed Preview Token, or L2 Guest Pass Token.
- * Returns { ok: boolean, tier: 'L0'|'L1'|'L2'|null, allowedVariants: string[] }
+ * Verifies L1 Signed Preview Token or L2 Guest Pass Token.
+ * NOTE: Bare __sm_master_sess does NOT bypass a closed root switch so admins see real ON/OFF behavior.
+ * Returns { ok: boolean, tier: 'L1'|'L2'|null, allowedVariants: string[] }
  */
 async function resolvePreviewAuth(domain, cookies) {
-  if (cookies.__sm_master_sess && (await verifyAdminSession(cookies.__sm_master_sess))) {
-    return { ok: true, tier: 'L0', allowedVariants: ALLOWED_VARIANTS };
-  }
   const secret = process.env.STEALTH_PREVIEW_SECRET;
   const token = cookies.__sm_prv;
   if (!secret || !token || typeof token !== 'string') {
@@ -567,7 +1054,7 @@ async function resolvePreviewAuth(domain, cookies) {
     const allowed = varsCsv
       .split(',')
       .map((s) => s.trim().toLowerCase())
-      .filter((s) => ALLOWED_VARIANTS.includes(s));
+      .filter((s) => SINGLE_LETTER_RE.test(s));
     return { ok: true, tier: 'L2', allowedVariants: allowed.length ? allowed : ['a'] };
   }
 
@@ -587,7 +1074,7 @@ async function resolvePreviewAuth(domain, cookies) {
   for (const cand of candidates) {
     const expected = await hmacHex(secret, cand);
     if (timingSafeEq(expected, sig)) {
-      return { ok: true, tier: 'L1', allowedVariants: ALLOWED_VARIANTS };
+      return { ok: true, tier: 'L1', allowedVariants: ALL_LETTERS };
     }
   }
   return { ok: false, tier: null, allowedVariants: [] };
@@ -617,6 +1104,9 @@ function detectZh(request) {
   return true;
 }
 
+// Same-origin only: keeps WebRTC/scan/geo features working, blocks third-party iframes.
+const BASELINE_PERMISSIONS_POLICY = 'camera=(self), microphone=(self), geolocation=(self), payment=(self), usb=(), interest-cohort=()';
+
 function securityHeaders(contentType, allowIndex = false) {
   const hdrs = {
     'Content-Type': contentType,
@@ -626,6 +1116,7 @@ function securityHeaders(contentType, allowIndex = false) {
     'X-Frame-Options': 'SAMEORIGIN',
     'Content-Security-Policy': "frame-ancestors 'self'",
     'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': BASELINE_PERMISSIONS_POLICY,
   };
   if (!allowIndex) {
     hdrs['X-Robots-Tag'] = STRICT_NOINDEX_HEADER;
@@ -656,6 +1147,9 @@ function applyBaselineSecurityHeaders(outHeaders) {
   if (!outHeaders.has('Referrer-Policy')) {
     outHeaders.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   }
+  if (!outHeaders.has('Permissions-Policy')) {
+    outHeaders.set('Permissions-Policy', BASELINE_PERMISSIONS_POLICY);
+  }
 }
 
 function renderMonogramSvg(letter) {
@@ -665,6 +1159,7 @@ function renderMonogramSvg(letter) {
 
 function renderStealthHtml(gate, isZh, showAdminTrigger) {
   const isBrand = gate.mode === 'brand';
+  const borderlessGate = Boolean(showAdminTrigger);
   const bZhRaw = gate.brand_name_zh || gate.domain;
   const bEnRaw = gate.brand_name_en || gate.domain;
   const bZh = escapeHtml(bZhRaw);
@@ -733,10 +1228,10 @@ function renderStealthHtml(gate, isZh, showAdminTrigger) {
     .shell {
       width: 100%; max-width: 480px;
       background: #121214;
-      border: 1px solid rgba(255, 255, 255, 0.10);
+      border: ${borderlessGate ? 'none' : '1px solid rgba(255, 255, 255, 0.10)'};
       border-radius: 28px;
       padding: 36px 28px 30px;
-      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      box-shadow: ${borderlessGate ? '0 30px 90px rgba(0, 0, 0, 0.85)' : '0 30px 90px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06)'};
       position: relative; overflow: hidden;
     }
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
@@ -744,21 +1239,23 @@ function renderStealthHtml(gate, isZh, showAdminTrigger) {
       display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 999px;
       font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
       background: ${isBrand ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)'};
-      border: 1px solid ${isBrand ? 'rgba(16, 185, 129, 0.28)' : 'rgba(245, 158, 11, 0.28)'};
+      border: ${borderlessGate ? 'none' : `1px solid ${isBrand ? 'rgba(16, 185, 129, 0.28)' : 'rgba(245, 158, 11, 0.28)'}`};
       color: ${isBrand ? '#34D399' : '#FBBF24'};
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; animation: pulse 2.2s ease-in-out infinite; }
     @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.38; transform: scale(0.85); } }
     .lang-btn {
-      background: #1C1C1E; border: 1px solid rgba(255, 255, 255, 0.10);
-      color: #D4D4D8; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 44px; min-height: 44px;
+      background: #1C1C1E; border: ${borderlessGate ? 'none' : '1px solid rgba(255, 255, 255, 0.10)'};
+      color: #D4D4D8; padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
       transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
     }
     .lang-btn:active { transform: scale(0.94); }
     .emblem {
       width: 56px; height: 56px; border-radius: 18px;
-      background: #1C1C1E; border: 1px solid rgba(255, 255, 255, 0.10);
+      background: #1C1C1E; border: ${borderlessGate ? 'none' : '1px solid rgba(255, 255, 255, 0.10)'};
       display: flex; align-items: center; justify-content: center;
       font-size: 24px; font-weight: 700; color: ${isBrand ? '#34D399' : '#F59E0B'}; margin-bottom: 20px;
     }
@@ -769,24 +1266,24 @@ function renderStealthHtml(gate, isZh, showAdminTrigger) {
     @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
     .status-box {
       padding: 14px 16px; border-radius: 16px; background: #1C1C1E;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: ${borderlessGate ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'};
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       font-size: 12.5px; color: #A1A1AA;
     }
     .domain-tag { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #E4E4E7; font-size: 12px; }
-    .contact-link { display: inline-flex; margin-top: 16px; color: #34D399; text-decoration: none; font-size: 13px; border-bottom: 1px dashed rgba(52,211,153,0.4); padding-bottom: 2px; }
-    .admin-gate { margin-top: 20px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.08); }
-    .admin-toggle { background: none; border: none; color: #71717A; font-size: 12.5px; cursor: pointer; padding: 4px 0; white-space: nowrap; }
+    .contact-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin-top: 12px; color: #34D399; text-decoration: none; font-size: 13px; border-bottom: 1px dashed rgba(52,211,153,0.4); padding: 8px 0; }
+    .admin-gate { margin-top: 20px; padding-top: 18px; border-top: ${borderlessGate ? 'none' : '1px solid rgba(255,255,255,0.08)'}; }
+    .admin-toggle { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; background: none; border: none; color: #71717A; font-size: 12.5px; cursor: pointer; padding: 8px 0; white-space: nowrap; }
     .admin-form { display: none; margin-top: 12px; gap: 10px; flex-direction: column; }
     .admin-form.open { display: flex; }
     .admin-row { display: flex; gap: 8px; }
     .admin-input {
-      flex: 1; min-width: 0; background: #000000; border: 1px solid rgba(255,255,255,0.14);
+      flex: 1; min-width: 0; min-height: 44px; background: #000000; border: ${borderlessGate ? 'none' : '1px solid rgba(255,255,255,0.14)'};
       border-radius: 12px; padding: 11px 14px; color: #FFF; font-size: 13.5px; outline: none;
     }
-    .admin-input:focus { border-color: #10B981; }
+    .admin-input:focus { ${borderlessGate ? 'background: #1C1C1E;' : 'border-color: #10B981;'} }
     .admin-submit {
-      background: #10B981; color: #04130D; border: none; border-radius: 12px;
+      min-height: 44px; background: #10B981; color: #04130D; border: none; border-radius: 12px;
       padding: 0 18px; font-size: 13px; font-weight: 700; cursor: pointer;
       white-space: nowrap; flex-shrink: 0;
     }
@@ -1049,6 +1546,7 @@ function renderTestPortalHtml(gate, auth, pinnedVariant, isZh, nextPath, errCode
       var MODE_LABELS = {
         maintenance: { zh: '对外锁闭维护中', en: 'Public Locked (Maint)' },
         brand: { zh: '对外品牌形象页', en: 'Public Brand Page' },
+        test_open: { zh: '测试开放（禁止抓取）', en: 'Open Test (No-Index)' },
         canary: { zh: '灰度受邀公测中', en: 'Canary Rollout' },
         ab_live: { zh: '主域名 A/B/C 赛马中', en: 'Public A/B/C Live' },
         live: { zh: '主域名已全量开放', en: 'Public Live' }
@@ -1136,225 +1634,597 @@ function renderTestPortalHtml(gate, auth, pinnedVariant, isZh, nextPath, errCode
 </html>`;
 }
 
-function renderAdminConsoleHtml(isZh, focusDomain) {
+function renderDirectoryClosedHtml(gate, routePath, notConfigured, isZh) {
+  const bZh = escapeHtml(gate.brand_name_zh || gate.domain);
+  const bEn = escapeHtml(gate.brand_name_en || gate.domain);
+  const dom = escapeHtml(gate.domain || '');
+  const rPath = escapeHtml(routePath || '/');
+  const titleZh = notConfigured ? `${bZh} · 目录尚未开通` : `${bZh} · 目录开关已关闭`;
+  const titleEn = notConfigured ? `${bEn} · Directory Not Enabled` : `${bEn} · Directory Closed`;
+  const pillZh = notConfigured ? '目录未开通 · 防爬虫保护' : '目录开关已关闭 · 防爬虫保护';
+  const pillEn = notConfigured ? 'Directory Not Active · No-Index' : 'Directory Closed · No-Index';
+  const descZh = notConfigured
+    ? `当前路径 ${dom}${rPath} 尚未在全矩阵总控台添加或开启，暂不对外开放访问。`
+    : `当前路径 ${dom}${rPath} 开关处于关闭状态，暂不对外开放访问（主域名以外地址已开启全量禁止爬虫抓取）。`;
+  const descEn = notConfigured
+    ? `Route ${dom}${rPath} is not configured or enabled in the Matrix Control Console.`
+    : `Route ${dom}${rPath} is currently switched OFF. Crawlers and search indexing are strictly disabled.`;
+  const initial = escapeHtml((String(gate.brand_name_en || gate.domain || 'S').trim().charAt(0) || 'S').toUpperCase());
+
   return `<!doctype html>
 <html lang="${isZh ? 'zh-CN' : 'en'}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
-  <title>${isZh ? '全矩阵门禁与 A/B/C 实验总控台' : 'Matrix Gate & A/B/C Console'}</title>
+  <meta name="robots" content="${STRICT_NOINDEX_HEADER}" />
+  <title>${isZh ? titleZh : titleEn}</title>
+  <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       min-height: 100dvh; background: #000000; color: #F4F4F6;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", sans-serif;
-      padding: max(16px, env(safe-area-inset-top)) 16px max(48px, env(safe-area-inset-bottom));
+      display: flex; align-items: center; justify-content: center;
+      padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+    }
+    .shell {
+      width: 100%; max-width: 460px; background: #121214;
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 26px; padding: 30px 24px;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.88);
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+      background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.28);
+      color: #FBBF24; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; margin-bottom: 20px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #F59E0B; }
+    .emblem {
+      width: 50px; height: 50px; border-radius: 16px; background: #1C1C1E;
+      border: 1px solid rgba(255,255,255,0.10); display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 700; color: #F59E0B; margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; font-weight: 700; color: #FAFAFA; margin-bottom: 8px; }
+    p { font-size: 14px; line-height: 1.65; color: #A1A1AA; margin-bottom: 20px; }
+    .box {
+      padding: 12px 14px; border-radius: 14px; background: #1C1C1E;
+      border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; font-size: 12px; color: #D4D4D8;
+    }
+    .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #FBBF24; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="pill"><span class="dot"></span><span>${isZh ? pillZh : pillEn}</span></div>
+    <div class="emblem">${initial}</div>
+    <h1>${isZh ? bZh : bEn}</h1>
+    <p>${isZh ? descZh : descEn}</p>
+    <div class="box">
+      <span class="path">${dom}${rPath}</span>
+      <span style="white-space:nowrap;flex-shrink:0;color:#71717A;">${isZh ? '独立开关已关' : 'Switched Off'}</span>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+function renderAdminConsoleHtml(isZh, focusDomain) {
+  return `<!doctype html>
+<html lang="${isZh ? 'zh-CN' : 'en'}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="${STRICT_NOINDEX_HEADER}" />
+  <title>${isZh ? 'ShineMight 全矩阵独立开关' : 'ShineMight Matrix Switches'}</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      min-height: 100dvh; background: #000000; color: #F4F4F6;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", sans-serif;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(52px, env(safe-area-inset-bottom));
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     }
     input, select { user-select: text; -webkit-user-select: text; }
-    .wrap { max-width: 1240px; margin: 0 auto; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
     .nav-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 16px 18px; border-radius: 22px; background: #121214;
-      border: 1px solid rgba(255,255,255,0.10); margin-bottom: 12px;
+      position: sticky; top: max(6px, env(safe-area-inset-top)); z-index: 40;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 20px;
+      background: rgba(18,18,20,0.92); backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.09); margin-bottom: 10px;
     }
-    .nav-title { font-size: 18px; font-weight: 700; color: #FFF; }
-    .nav-sub { font-size: 12px; color: #A1A1AA; margin-top: 2px; }
-    .nav-right { display: flex; gap: 8px; align-items: center; }
+    .nav-title-area { min-width: 0; flex: 1; cursor: pointer; }
+    .nav-title { font-size: 16px; font-weight: 700; color: #FFF; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-sub { font-size: 11.5px; color: #A1A1AA; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-right { display: flex; gap: 7px; align-items: center; flex-shrink: 0; }
+    .lang-desktop { display: inline-flex; }
+    @media (max-width: 639px) {
+      .nav-right .lang-desktop { display: none; }
+      .nav-bar { padding: 11px 12px; }
+      .nav-right .btn { padding: 7px 11px; font-size: 12px; }
+    }
+    .btn {
+      background: #1C1C1E; border: 1px solid rgba(255,255,255,0.09); color: #E4E4E7;
+      border-radius: 12px; padding: 8px 12px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn.emerald { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.32); color: #34D399; }
+    .btn.emerald-solid { background: #10B981; border-color: #10B981; color: #04130D; font-weight: 700; }
+    .btn.sky { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.28); color: #38BDF8; }
+    .btn.amber { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.28); color: #FBBF24; }
+    .btn.rose { background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.28); color: #FDA4AF; }
+    .btn.ghost { background: rgba(255,255,255,0.05); border-color: transparent; color: #A1A1AA; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    @media (max-width: 639px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      padding: 11px 13px; border-radius: 16px; background: #121214;
+      border: 1px solid rgba(255,255,255,0.08); text-align: left; cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s, background 0.16s;
+    }
+    .kpi:active { transform: scale(0.97); }
+    .kpi.act { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.42); }
+    .kpi-l { font-size: 11.5px; color: #A1A1AA; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-v { font-size: 20px; font-weight: 700; color: #FFF; font-variant-numeric: tabular-nums; }
     .sub-bar {
-      display: flex; align-items: center; gap: 8px; overflow-x: auto;
-      padding: 4px 2px 12px; scrollbar-width: none; -ms-overflow-style: none;
+      display: flex; align-items: center; gap: 6px; overflow-x: auto;
+      padding: 2px 1px 10px; scrollbar-width: none; -ms-overflow-style: none;
     }
     .sub-bar::-webkit-scrollbar { display: none; }
     .chip {
-      background: #121214; border: 1px solid rgba(255,255,255,0.10); color: #A1A1AA;
-      padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: #121214; border: 1px solid rgba(255,255,255,0.08); color: #A1A1AA;
+      padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
       transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s, color 0.16s;
     }
     .chip:active { transform: scale(0.95); }
-    .chip.active { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.42); color: #34D399; }
-    .btn {
-      background: #1C1C1E; border: 1px solid rgba(255,255,255,0.10); color: #E4E4E7;
-      border-radius: 12px; padding: 8px 13px; font-size: 12.5px; font-weight: 600;
-      cursor: pointer; white-space: nowrap; flex-shrink: 0; text-decoration: none;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    }
-    .btn.emerald { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.38); color: #34D399; }
-    .btn.amber { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.38); color: #FBBF24; }
-    .btn.rose { background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.34); color: #FDA4AF; }
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-    @media (max-width: 767px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
-    .kpi { padding: 14px 16px; border-radius: 18px; background: #121214; border: 1px solid rgba(255,255,255,0.08); }
-    .kpi-l { font-size: 11.5px; color: #A1A1AA; margin-bottom: 4px; }
-    .kpi-v { font-size: 22px; font-weight: 700; }
-    .search-row { display: flex; gap: 8px; margin-bottom: 14px; }
+    .chip.active { background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.38); color: #34D399; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
     .inp {
-      flex: 1; min-width: 0; background: #121214; border: 1px solid rgba(255,255,255,0.12);
-      color: #FFF; border-radius: 14px; padding: 10px 14px; font-size: 13.5px; outline: none;
+      flex: 1; min-width: 0; background: #121214; border: 1px solid rgba(255,255,255,0.10);
+      color: #FFF; border-radius: 14px; padding: 10px 13px; font-size: 14px; outline: none;
     }
-    .inp:focus { border-color: #10B981; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 12px; }
-    @media (max-width: 767px) { .grid { grid-template-columns: 1fr; } }
-    .card {
-      padding: 18px; border-radius: 22px; background: #121214;
-      border: 1px solid rgba(255,255,255,0.09); display: flex; flex-direction: column; gap: 12px;
+    .inp:focus { border-color: #10B981; background: #1C1C1E; }
+    .matrix-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 768px) {
+      .matrix-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
     }
-    .card.focus-dom { border-color: rgba(16,185,129,0.55); box-shadow: 0 0 0 1px rgba(16,185,129,0.25); }
-    .c-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .c-head-main { flex: 1; min-width: 0; }
-    .dom {
+    .dom-row-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      min-width: 0; height: 100%;
+      padding: 11px 13px; border-radius: 16px; background: #121214;
+      border: 1px solid rgba(255,255,255,0.08);
+      transition: border-color 0.18s, background 0.18s;
+    }
+    .dom-row-card.is-root-on { border-color: rgba(56,189,248,0.34); background: rgba(56,189,248,0.05); }
+    .dom-row-card.focus-dom { border-color: rgba(16,185,129,0.5); }
+    .dom-main-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .dom-top-line { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
+    .dom-dot { width: 8px; height: 8px; border-radius: 50%; background: #52525B; flex-shrink: 0; }
+    .dom-row-card.is-root-on .dom-dot { background: #38BDF8; box-shadow: 0 0 8px rgba(56,189,248,0.75); }
+    .dg-brand { font-size: 14px; font-weight: 700; color: #FFF; letter-spacing: -0.01em; white-space: nowrap; }
+    .dom-link-inline {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: clamp(20px, 5vw, 23px); font-weight: 800; line-height: 1.22;
-      letter-spacing: -0.02em; color: #FFF; overflow-wrap: anywhere;
+      font-size: 12px; font-weight: 600; color: #A1A1AA; text-decoration: none;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;
     }
-    .desc { font-size: 13px; line-height: 1.48; color: #D4D4D8; margin-top: 6px; font-weight: 450; }
-    .brand { font-size: 11.5px; color: #71717A; margin-top: 5px; }
-    .tag { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #1C1C1E; color: #D4D4D8; border: 1px solid rgba(255,255,255,0.10); white-space: nowrap; flex-shrink: 0; }
-    .tag.focus { background: rgba(16,185,129,0.16); color: #34D399; border-color: rgba(16,185,129,0.38); }
-    .modes {
-      display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none;
-      background: #000; padding: 4px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);
+    .dom-link-inline:hover { color: #38BDF8; text-decoration: underline; }
+    .dg-tag {
+      font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: #1C1C1E;
+      color: #A1A1AA; white-space: nowrap; flex-shrink: 0; font-weight: 600;
     }
-    .modes::-webkit-scrollbar { display: none; }
-    .m-btn {
-      flex: 1; border: none; background: transparent; color: #A1A1AA;
-      padding: 7px 8px; border-radius: 9px; font-size: 11.5px; font-weight: 600;
+    .dg-tag.on-cnt { background: rgba(16,185,129,0.16); color: #34D399; }
+    .dg-tag.test-cnt { background: rgba(245,158,11,0.16); color: #FBBF24; }
+    .dg-tag.ab-cnt { background: rgba(56,189,248,0.16); color: #7DD3FC; }
+    .dg-desc { font-size: 11.5px; color: #71717A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 15px; }
+    .dom-main-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn-menu-pop {
+      min-height: 36px; padding: 0 11px; border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.10); background: #1C1C1E; color: #E4E4E7;
+      font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.14s, border-color 0.14s;
+    }
+    .btn-menu-pop:active { transform: scale(0.95); }
+    .btn-menu-pop.has-active { border-color: rgba(245,158,11,0.40); background: rgba(245,158,11,0.12); color: #FCD34D; }
+    .pop-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: #1C1C1E; }
+    .pop-tab {
+      min-height: 36px; border: none; border-radius: 10px; background: transparent; color: #A1A1AA;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: background 0.16s, color 0.16s;
+    }
+    .pop-tab.act { background: #10B981; color: #04130D; font-weight: 700; }
+    .pop-scroll { display: flex; flex-direction: column; gap: 8px; max-height: 50dvh; overflow-y: auto; padding-right: 2px; }
+    .dom-group {
+      padding: 14px; border-radius: 22px; background: #121214;
+      border: 1px solid rgba(255,255,255,0.09); display: flex; flex-direction: column; gap: 10px;
+    }
+    .dom-group.focus-dom { border-color: rgba(16,185,129,0.45); }
+    .dg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .dg-meta { min-width: 0; flex: 1; }
+    .dg-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .dg-head-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      height: 30px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.09);
+      background: #1C1C1E; color: #D4D4D8; font-size: 11.5px; font-weight: 600;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
     }
-    .m-btn.act-maintenance { background: rgba(245,158,11,0.22); color: #FBBF24; }
-    .m-btn.act-brand { background: rgba(56,189,248,0.20); color: #38BDF8; }
-    .m-btn.act-canary { background: rgba(168,85,247,0.22); color: #C084FC; }
-    .m-btn.act-ab_live { background: rgba(245,158,11,0.26); color: #FDE047; }
-    .m-btn.act-live { background: rgba(16,185,129,0.24); color: #34D399; }
-    .test-links { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-    .test-links::-webkit-scrollbar { display: none; }
-    .t-pill {
-      padding: 5px 10px; border-radius: 999px; background: #1C1C1E;
-      border: 1px solid rgba(255,255,255,0.09); color: #D4D4D8; font-size: 11.5px;
-      text-decoration: none; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.warn {
+      background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.34); color: #FCD34D;
     }
-    .t-pill:hover { border-color: #10B981; color: #34D399; }
-    .c-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .rows-stack { display: flex; flex-direction: column; gap: 6px; }
+    .sw-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 14px; background: #1C1C1E;
+      border: 1px solid rgba(255,255,255,0.06);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .sw-row.is-on { border-color: rgba(16,185,129,0.30); background: rgba(16,185,129,0.06); }
+    .sw-row.kind-root.is-on { border-color: rgba(56,189,248,0.34); background: rgba(56,189,248,0.06); }
+    .sw-row.kind-prod { border-left: 3px solid rgba(16,185,129,0.55); }
+    .sw-row.kind-test { border-left: 3px solid rgba(245,158,11,0.45); }
+    .sw-row.kind-root { border-left: 3px solid rgba(56,189,248,0.55); }
+    .sw-left { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+    .sw-url-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .sw-dot { width: 7px; height: 7px; border-radius: 50%; background: #52525B; flex-shrink: 0; }
+    .sw-row.is-on .sw-dot { background: #10B981; box-shadow: 0 0 8px rgba(16,185,129,0.75); }
+    .sw-row.kind-root.is-on .sw-dot { background: #38BDF8; box-shadow: 0 0 8px rgba(56,189,248,0.75); }
+    .sw-link {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13.5px; font-weight: 600; color: #FAFAFA; text-decoration: none;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .sw-link:hover { color: #34D399; text-decoration: underline; }
+    .sw-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-left: 14px; }
+    .r-pill {
+      font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+      white-space: nowrap; flex-shrink: 0; background: rgba(255,255,255,0.07); color: #A1A1AA;
+    }
+    .r-pill.root { background: rgba(56,189,248,0.16); color: #7DD3FC; }
+    .r-pill.test { background: rgba(245,158,11,0.14); color: #FCD34D; }
+    .r-pill.prod { background: rgba(16,185,129,0.16); color: #6EE7B7; }
+    .r-pill.crawl-ok { background: rgba(56,189,248,0.14); color: #38BDF8; }
+    .r-pill.crawl-no { background: rgba(244,63,94,0.12); color: #FDA4AF; }
+    .r-pill.orig { background: rgba(168,85,247,0.16); color: #D8B4FE; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    .sw-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .mini-act {
+      width: 28px; height: 28px; border-radius: 9px; border: none;
+      background: rgba(255,255,255,0.06); color: #A1A1AA; font-size: 13px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: background 0.15s, color 0.15s;
+    }
+    @media (max-width: 480px) {
+      .dom-row-card { padding: 10px 11px; gap: 8px; }
+      .dg-brand { font-size: 13.5px; }
+      .dom-link-inline { max-width: 130px; font-size: 11px; }
+      .btn-menu-pop { min-height: 34px; padding: 0 9px; font-size: 11.5px; }
+      .dom-group { padding: 12px; }
+      .sw-row { padding: 9px 10px; gap: 7px; }
+      .sw-link { font-size: 12.2px; }
+      .sw-right { gap: 5px; }
+      .mini-act { width: 24px; height: 24px; font-size: 12px; border-radius: 8px; }
+      .sw-btn { width: 44px; height: 26px; }
+      .sw-thumb { width: 20px; height: 20px; }
+      .sw-btn[aria-checked="true"] .sw-thumb { transform: translateX(18px); }
+    }
+    .mini-act:hover { background: rgba(255,255,255,0.14); color: #FFF; }
+    .mini-act.del:hover { background: rgba(244,63,94,0.25); color: #FDA4AF; }
+    .sw-btn {
+      position: relative; width: 48px; height: 28px; border-radius: 999px;
+      border: none; background: #303036; cursor: pointer; flex-shrink: 0;
+      transition: background 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sw-btn[aria-checked="true"] { background: #10B981; }
+    .sw-row.kind-root .sw-btn[aria-checked="true"] { background: #0EA5E9; }
+    .sw-thumb {
+      position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+      background: #FFF; box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sw-btn[aria-checked="true"] .sw-thumb { transform: translateX(20px); }
+    .dg-add-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 2px; }
+    .add-btn {
+      padding: 9px 10px; border-radius: 12px; border: 1px dashed rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.03); color: #D4D4D8; font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0; text-align: center;
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s, background 0.15s;
+    }
+    .add-btn:active { transform: scale(0.97); }
+    .add-btn.test-add:hover { border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.08); color: #FCD34D; }
+    .add-btn.prod-add:hover { border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.08); color: #6EE7B7; }
     .sheet-mask {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(8px);
+      position: fixed; inset: 0; background: rgba(0,0,0,0.76); backdrop-filter: blur(8px);
       display: none; align-items: flex-end; justify-content: center; z-index: 95;
       overscroll-behavior: none;
     }
     @media (min-width: 768px) { .sheet-mask { align-items: center; padding: 20px; } }
     .sheet-mask.open { display: flex; }
     .sheet {
-      width: 100%; max-width: 540px; max-height: 88dvh; overflow-y: auto;
-      background: #121214; border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 26px 26px 0 0; padding: 22px 20px max(24px, env(safe-area-inset-bottom));
-      display: flex; flex-direction: column; gap: 14px;
-      animation: springUp 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      width: 100%; max-width: 520px; max-height: 88dvh; overflow-y: auto;
+      background: #121214; border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 26px 26px 0 0; padding: 18px 16px max(24px, env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 13px;
+      animation: springUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    @media (min-width: 768px) { .sheet { border-radius: 24px; padding: 24px; } }
-    @keyframes springUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-    .handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.2); margin: 0 auto 4px; }
+    @media (min-width: 768px) { .sheet { border-radius: 24px; padding: 22px; } }
+    @keyframes springUp { from { transform: translateY(34px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.22); margin: 0 auto 2px; }
     .field { display: flex; flex-direction: column; gap: 6px; }
     .field label { font-size: 12px; color: #A1A1AA; }
+    .letter-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    @media (max-width: 420px) { .letter-grid { grid-template-columns: repeat(6, 1fr); } }
+    .l-btn {
+      height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.10);
+      background: #1C1C1E; color: #F4F4F6; font-family: ui-monospace, monospace;
+      font-size: 13.5px; font-weight: 700; cursor: pointer;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.14s;
+    }
+    .l-btn:active { transform: scale(0.92); }
+    .l-btn.sel { background: #10B981; border-color: #10B981; color: #04130D; }
+    .l-btn.used { opacity: 0.32; cursor: not-allowed; text-decoration: line-through; }
+    .toggle-inline {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 13px; background: #1C1C1E; font-size: 13px; color: #E4E4E7;
+    }
+    .section-box {
+      padding: 13px; border-radius: 16px; background: #1C1C1E;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .section-title { font-size: 13px; font-weight: 700; color: #FAFAFA; }
     .pass-item {
-      padding: 10px 12px; border-radius: 14px; background: #1C1C1E;
-      border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 10px 12px; border-radius: 13px; background: #121214;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .audit-item {
+      padding: 10px 12px; border-radius: 13px; background: #1C1C1E;
+      border: 1px solid rgba(255,255,255,0.07);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .audit-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .audit-dom {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px; font-weight: 700; color: #FAFAFA;
+    }
+    .audit-act {
+      font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: rgba(16,185,129,0.16); color: #6EE7B7; white-space: nowrap; flex-shrink: 0;
+    }
+    .audit-detail {
+      font-size: 12px; color: #D4D4D8; word-break: break-all; line-height: 1.4;
+    }
+    .audit-time {
+      font-size: 11px; color: #71717A; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     .toast {
       position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
       padding: 10px 18px; border-radius: 999px; background: #10B981; color: #04130D;
-      font-weight: 700; font-size: 13px; display: none; z-index: 120; white-space: nowrap;
+      font-weight: 700; font-size: 13px; display: none; z-index: 130; white-space: nowrap;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.68); max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    body.is-embed { padding-top: 8px; }
+    body.is-embed .nav-bar { display: none; }
+    .embed-more-btn { display: none; }
+    body.is-embed .embed-more-btn { display: inline-flex; }
+    .series-section-hdr {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 4px 5px; margin-top: 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      font-size: 13px; font-weight: 700; color: #F4F4F6;
+    }
+    .series-section-cnt {
+      font-size: 11px; font-weight: 600; color: #A1A1AA;
+      padding: 2px 8px; border-radius: 999px; background: #1C1C1E;
+      font-variant-numeric: tabular-nums;
+    }
+    .empty-state {
+      grid-column: 1 / -1;
+      padding: 40px 20px; text-align: center; color: #71717A; font-size: 13.5px;
+      background: #121214; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08);
     }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header class="nav-bar">
-      <div>
+    <header class="nav-bar" id="topNavBar">
+      <div class="nav-title-area" id="tapToTopArea">
         <div class="nav-title" id="hdrTitle"></div>
         <div class="nav-sub" id="hdrSub"></div>
       </div>
       <div class="nav-right">
-        <button class="btn" id="langBtn" type="button"></button>
+        <a class="btn sky lang-desktop" id="adminHomeBtn" href="https://admin.shinemight.com" target="_blank" rel="noopener noreferrer"></a>
+        <a class="btn emerald" id="statLinkBtn" href="https://stat.shinemight.com" target="_blank" rel="noopener noreferrer"></a>
+        <a class="btn sky lang-desktop" id="analyticsLinkBtn" href="https://data.shinemight.com" target="_blank" rel="noopener noreferrer"></a>
+        <button class="btn lang-desktop" id="langBtn" type="button"></button>
         <button class="btn amber" id="moreMenuBtn" type="button"></button>
       </div>
     </header>
 
-    <nav class="sub-bar" id="buTabs"></nav>
-
     <section class="kpis">
-      <div class="kpi"><div class="kpi-l" id="klTotal"></div><div class="kpi-v" id="kvTotal">-</div></div>
-      <div class="kpi"><div class="kpi-l" id="klMaint"></div><div class="kpi-v" id="kvMaint" style="color:#FBBF24">-</div></div>
-      <div class="kpi"><div class="kpi-l" id="klAb"></div><div class="kpi-v" id="kvAb" style="color:#C084FC">-</div></div>
-      <div class="kpi"><div class="kpi-l" id="klLive"></div><div class="kpi-v" id="kvLive" style="color:#34D399">-</div></div>
+      <button type="button" class="kpi" data-sfilter="ALL" id="kpiAll"><div class="kpi-l" id="klTotal"></div><div class="kpi-v" id="kvTotal">-</div></button>
+      <button type="button" class="kpi" data-sfilter="root_on" id="kpiRootOn"><div class="kpi-l" id="klRootOn"></div><div class="kpi-v" id="kvRootOn" style="color:#38BDF8">-</div></button>
+      <button type="button" class="kpi" data-sfilter="test_on" id="kpiTestOn"><div class="kpi-l" id="klTestOn"></div><div class="kpi-v" id="kvTestOn" style="color:#34D399">-</div></button>
+      <button type="button" class="kpi" data-sfilter="has_prod_dir" id="kpiProdDir"><div class="kpi-l" id="klProdDir"></div><div class="kpi-v" id="kvProdDir" style="color:#FBBF24">-</div></button>
     </section>
+
+    <nav class="sub-bar" id="buTabs"></nav>
 
     <div class="search-row">
       <input class="inp" id="qInput" type="search" />
-      <button class="btn emerald" id="newPassBtn" type="button"></button>
+      <button class="btn" id="toggleCompactBtn" type="button"></button>
+      <button class="btn amber embed-more-btn" id="embedMoreBtn" type="button"></button>
     </div>
 
-    <main class="grid" id="gridEl"></main>
+    <main class="matrix-list" id="gridEl"></main>
   </div>
 
-  <!-- A/B/C Config Bottom Sheet -->
-  <div class="sheet-mask" id="abSheet">
-    <form class="sheet" id="abForm">
+  <!-- Expandable Domain Floating Menu / Popover (Test Dirs, Prod Dirs, A/B/C) -->
+  <div class="sheet-mask" id="domainPopoverMask">
+    <div class="sheet" id="domainPopoverPanel" style="max-width:560px;">
       <div class="handle"></div>
-      <h3 id="abSheetTitle" style="font-size:17px;"></h3>
-      <input type="hidden" id="abDom" />
+      <div class="dg-head" style="align-items:center;">
+        <div class="dg-meta">
+          <div class="dg-title-row">
+            <span class="dg-brand" id="popDomBrand"></span>
+            <a class="dom-link-inline" id="popDomUrl" href="#" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <div class="dg-desc" id="popDomDesc" style="padding-left:0;white-space:normal;"></div>
+        </div>
+        <button type="button" class="mini-act" id="popCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div class="pop-tabs">
+        <button type="button" class="pop-tab act" id="popTabDirs"></button>
+        <button type="button" class="pop-tab" id="popTabAb"></button>
+      </div>
+      <div id="popDirsPane" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn emerald" id="popPreviewBtn" style="flex:1;padding:8px 10px;"></button>
+          <button type="button" class="btn" id="popBrandBtn" style="flex:1;padding:8px 10px;"></button>
+          <button type="button" class="btn amber" id="popCloseTestBtn" style="display:none;padding:8px 10px;"></button>
+        </div>
+        <div class="pop-scroll" id="popRowsStack"></div>
+        <div class="dg-add-bar">
+          <button type="button" class="add-btn test-add" id="popAddTestBtn"></button>
+          <button type="button" class="add-btn prod-add" id="popAddProdBtn"></button>
+        </div>
+      </div>
+      <div id="popAbPane" style="display:none;">
+        <form id="abForm" style="display:flex;flex-direction:column;gap:11px;">
+          <input type="hidden" id="abDom" />
+          <div class="field">
+            <label id="lblAbToggle"></label>
+            <select class="inp" id="abEnabledSel">
+              <option value="true" id="optAbOn"></option>
+              <option value="false" id="optAbOff"></option>
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <div class="field"><label>A (%)</label><input class="inp" type="number" min="0" max="100" id="wA" /></div>
+            <div class="field"><label>B (%)</label><input class="inp" type="number" min="0" max="100" id="wB" /></div>
+            <div class="field"><label>C (%)</label><input class="inp" type="number" min="0" max="100" id="wC" /></div>
+            <div class="field"><label>D (%)</label><input class="inp" type="number" min="0" max="100" id="wD" /></div>
+            <div class="field"><label>E (%)</label><input class="inp" type="number" min="0" max="100" id="wE" /></div>
+            <div class="field"><label>F (%)</label><input class="inp" type="number" min="0" max="100" id="wF" /></div>
+          </div>
+          <div class="field"><label id="lblCanaryPct"></label><input class="inp" type="number" min="0" max="100" id="canaryPct" /></div>
+          <div id="abMetricsBox" style="font-size:12px;color:#A1A1AA;"></div>
+          <button type="submit" class="btn emerald-solid" id="abSaveBtn" style="width:100%;"></button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Alphabetical Directory Sheet -->
+  <div class="sheet-mask" id="addDirSheet">
+    <form class="sheet" id="addDirForm">
+      <div class="handle"></div>
+      <h3 id="addDirTitle" style="font-size:16.5px;"></h3>
+      <p id="addDirHint" style="font-size:12px;color:#A1A1AA;line-height:1.5;"></p>
+      <input type="hidden" id="addDirDom" />
+      <input type="hidden" id="addDirScope" />
+      <input type="hidden" id="addDirKey" />
+
+      <button type="button" class="btn emerald-solid" id="quickAddNextBtn" style="width:100%;padding:11px;"></button>
+
       <div class="field">
-        <label id="lblAbToggle"></label>
-        <select class="inp" id="abEnabledSel">
-          <option value="true" id="optAbOn"></option>
-          <option value="false" id="optAbOff"></option>
-        </select>
+        <label id="lblPickLetter"></label>
+        <div class="letter-grid" id="letterGrid"></div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-        <div class="field"><label>A (%)</label><input class="inp" type="number" min="0" max="100" id="wA" /></div>
-        <div class="field"><label>B (%)</label><input class="inp" type="number" min="0" max="100" id="wB" /></div>
-        <div class="field"><label>C (%)</label><input class="inp" type="number" min="0" max="100" id="wC" /></div>
+
+      <div class="toggle-inline">
+        <span id="lblAddEnabled"></span>
+        <button type="button" class="sw-btn" id="addEnabledSwitch" role="switch" aria-checked="false">
+          <span class="sw-thumb"></span>
+        </button>
       </div>
-      <div class="field"><label id="lblOrigA">Origin A (Optional)</label><input class="inp" id="oA" placeholder="https://..." /></div>
-      <div class="field"><label id="lblOrigB">Origin B (Canary URL)</label><input class="inp" id="oB" placeholder="https://proj-git-b.vercel.app" /></div>
-      <div class="field"><label id="lblOrigC">Origin C (Canary URL)</label><input class="inp" id="oC" placeholder="https://proj-git-c.vercel.app" /></div>
-      <div class="field"><label id="lblCanaryPct"></label><input class="inp" type="number" min="0" max="100" id="canaryPct" /></div>
-      <div id="abMetricsBox" style="font-size:12px;color:#A1A1AA;"></div>
+
+      <div class="field">
+        <label id="lblAddOrigin"></label>
+        <input class="inp" id="addDirOrigin" placeholder="https://..." />
+      </div>
+      <div class="field">
+        <label id="lblAddLabel"></label>
+        <input class="inp" id="addDirLabel" maxlength="40" />
+      </div>
+
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button type="button" class="btn" id="abCancelBtn"></button>
-        <button type="submit" class="btn emerald" id="abSaveBtn"></button>
-      </div>
-      <div style="display:flex;gap:6px;overflow-x:auto;">
-        <button type="button" class="btn amber" data-win="a" style="flex:1;"></button>
-        <button type="button" class="btn amber" data-win="b" style="flex:1;"></button>
-        <button type="button" class="btn amber" data-win="c" style="flex:1;"></button>
+        <button type="button" class="btn" id="addDirCancelBtn"></button>
+        <button type="submit" class="btn emerald-solid" id="addDirSubmitBtn"></button>
       </div>
     </form>
   </div>
 
-  <!-- Guest Pass & Batch Sheet -->
+  <!-- Edit Directory Origin & Label Sheet -->
+  <div class="sheet-mask" id="dirMetaSheet">
+    <form class="sheet" id="dirMetaForm">
+      <div class="handle"></div>
+      <h3 id="dirMetaTitle" style="font-size:16.5px;"></h3>
+      <input type="hidden" id="metaDom" />
+      <input type="hidden" id="metaScope" />
+      <input type="hidden" id="metaKey" />
+      <div class="field">
+        <label id="lblMetaOrigin"></label>
+        <input class="inp" id="metaOriginInput" placeholder="https://..." />
+      </div>
+      <div class="field" id="metaLabelWrap">
+        <label id="lblMetaLabel"></label>
+        <input class="inp" id="metaLabelInput" maxlength="40" />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn" id="metaCancelBtn"></button>
+        <button type="submit" class="btn emerald-solid" id="metaSaveBtn"></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- More Sheet: Language, Password, Batch, Guest Passes, Logout -->
   <div class="sheet-mask" id="moreSheet">
     <div class="sheet">
       <div class="handle"></div>
-      <h3 id="moreTitle" style="font-size:17px;"></h3>
-      <form id="createPassForm" style="display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.08);">
+      <h3 id="moreTitle" style="font-size:16.5px;"></h3>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn" id="moreLangBtn"></button>
+        <button type="button" class="btn amber" id="batchMaintBtn"></button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn emerald" id="openAuditBtn"></button>
+        <a class="btn sky" id="moreBiLinkBtn" href="https://data.shinemight.com" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+
+      <form class="section-box" id="changePwdForm">
+        <div class="section-title" id="pwdSectionTitle"></div>
+        <input class="inp" id="newPwd1" type="password" autocomplete="new-password" minlength="8" required />
+        <input class="inp" id="newPwd2" type="password" autocomplete="new-password" minlength="8" required />
+        <button type="submit" class="btn emerald" id="savePwdBtn"></button>
+      </form>
+
+      <form class="section-box" id="createPassForm">
+        <div class="section-title" id="passSectionTitle"></div>
         <div class="field"><label id="lblPassDom"></label><input class="inp" id="passDom" value="${escapeHtml(focusDomain || '*')}" /></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <div class="field"><label id="lblPassTtl"></label><input class="inp" type="number" id="passTtl" value="24" /></div>
           <div class="field"><label id="lblPassMax"></label><input class="inp" type="number" id="passMax" value="10" /></div>
         </div>
-        <div class="field"><label id="lblPassVars"></label><input class="inp" id="passVars" value="a,b,c" /></div>
+        <div class="field"><label id="lblPassVars"></label><input class="inp" id="passVars" value="a,b,c,d,e,f" /></div>
         <div class="field"><label id="lblPassNote"></label><input class="inp" id="passNote" /></div>
-        <button type="submit" class="btn emerald" id="genPassSubmit"></button>
-        <div id="newPassResult" style="font-family:ui-monospace,monospace;font-size:12.5px;color:#34D399;word-break:break-all;"></div>
+        <button type="submit" class="btn emerald-solid" id="genPassSubmit"></button>
+        <div id="newPassResult" style="font-family:ui-monospace,monospace;font-size:12px;color:#34D399;word-break:break-all;"></div>
+        <div id="passListBox" style="display:flex;flex-direction:column;gap:7px;max-height:180px;overflow-y:auto;"></div>
       </form>
-      <div id="passListBox" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
-        <button type="button" class="btn amber" id="batchMaintBtn"></button>
-        <button type="button" class="btn emerald" id="batchLiveBtn"></button>
-      </div>
+
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button type="button" class="btn rose" id="logoutBtn"></button>
         <button type="button" class="btn" id="closeMoreBtn"></button>
@@ -1362,25 +2232,142 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
     </div>
   </div>
 
+  <!-- Operation Audit Log Sheet -->
+  <div class="sheet-mask" id="auditSheet">
+    <div class="sheet">
+      <div class="handle"></div>
+      <h3 id="auditTitle" style="font-size:16.5px;"></h3>
+      <div style="display:flex;gap:8px;">
+        <input class="inp" id="auditFilterInput" style="font-size:13px;padding:8px 11px;" />
+        <button type="button" class="btn" id="auditRefreshBtn"></button>
+      </div>
+      <div id="auditListBox" style="display:flex;flex-direction:column;gap:8px;max-height:54dvh;overflow-y:auto;"></div>
+      <button type="button" class="btn" id="closeAuditBtn" style="width:100%;"></button>
+    </div>
+  </div>
+
   <div class="toast" id="toastEl"></div>
 
   <script>
     (function() {
-      var zh = ${isZh ? 'true' : 'false'};
+      var __urlP = new URLSearchParams(window.location.search || '');
+      if (__urlP.get('embed') === '1') {
+        document.body.classList.add('is-embed');
+      }
+      var __langP = (__urlP.get('lang') || '').toLowerCase();
+      var zh = __langP === 'en' ? false : (__langP === 'zh' ? true : ${isZh ? 'true' : 'false'});
       var focusDom = ${JSON.stringify(focusDomain || '')};
       var curBu = 'ALL';
+      var curStatusFilter = 'ALL';
+      var curPopoverDom = '';
+      var curPopoverTab = 'dirs';
+      var compactOff = false;
       var rows = [];
       var metricsMap = {};
+      var domainQueues = {};
+      var LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
+      var CRAWLER_LOCKED_DOMAINS = {
+        'sofacut.com': true,
+        'sofacut.sofayes.com': true,
+        'music.sofayes.com': true,
+        'cloud-music.sofayes.com': true,
+        'wm.dezi.life': true
+      };
 
-      var BU_LIST = ['ALL', 'CURRENT', 'BU-01', 'BU-02', 'BU-03', 'BU-04', 'BU-05', 'BU-06'];
+      var BU_DEFS = [
+        { k: 'ALL', zh: '全部', en: 'All' },
+        { k: 'CURRENT', zh: '当前站', en: 'Current' },
+        { k: 'sofa', zh: '🛋️ Sofa 沙发系列', en: '🛋️ SofaYes Series' },
+        { k: 'fintech', zh: '💳 金控矩阵', en: '💳 FinMatrix' },
+        { k: 'tools', zh: '🛠️ 工具与 AI', en: '🛠️ Tools & AI' },
+        { k: 'retail', zh: '🛍️ 零售与餐饮', en: '🛍️ Retail & Dining' },
+        { k: 'b2b', zh: '🏛️ 企服基建', en: '🏛️ YesInfra B2B' },
+        { k: 'edu', zh: '🎓 控股与教育', en: '🎓 Holding & Edu' }
+      ];
+      var SERIES_MAP = {
+        'sofayes.com': 'sofa',
+        'music.sofayes.com': 'sofa',
+        'cloud-music.sofayes.com': 'sofa',
+        'sofacut.com': 'sofa',
+        'sofacut.sofayes.com': 'sofa',
+        'novelyes.com': 'sofa',
+        'marrychat.com': 'sofa',
+        'ieternal.life': 'sofa',
+        'xmyall.com': 'sofa',
+        'xpayes.com': 'fintech',
+        'usdfirm.com': 'fintech',
+        'itisdeal.com': 'fintech',
+        'itiscoin.com': 'fintech',
+        'asdcoin.com': 'fintech',
+        'fitjob.ai': 'tools',
+        'aiads.chat': 'tools',
+        'idles.site': 'tools',
+        'hllo.cn': 'tools',
+        'ainfrai.com': 'tools',
+        'ainfrai.xyz': 'tools',
+        'xallin.xyz': 'tools',
+        'seeok.cn': 'tools',
+        'dezi.life': 'retail',
+        'wm.dezi.life': 'retail',
+        'dcdy.life': 'retail',
+        'hmm.sale': 'retail',
+        'sheng.sale': 'retail',
+        'lookplum.com': 'retail',
+        'trelry.com': 'retail',
+        'skomolr.com': 'retail',
+        'skomolr.cn': 'retail',
+        'persntrny.com': 'retail',
+        'decdics.com': 'retail',
+        'setupyes.com': 'b2b',
+        'taxyesai.com': 'b2b',
+        'uptoyes.com': 'b2b',
+        'tidyyes.com': 'b2b',
+        'shinemight.com': 'edu',
+        'xteacher.xyz': 'edu',
+        'alledu.xyz': 'edu',
+        'ailedu.xyz': 'edu'
+      };
+      var BU_TO_SERIES = {
+        'BU-01': 'sofa',
+        'BU-02': 'fintech',
+        'BU-03': 'b2b',
+        'BU-04': 'tools',
+        'BU-05': 'retail',
+        'BU-06': 'edu'
+      };
+      var SERIES_LABEL = {
+        sofa: ['🛋️ Sofa 沙发', 'SofaYes'],
+        fintech: ['💳 金控', 'FinMatrix'],
+        tools: ['🛠️ 工具·AI', 'Tools·AI'],
+        retail: ['🛍️ 零售·餐饮', 'Retail'],
+        b2b: ['🏛️ 企服', 'YesInfra'],
+        edu: ['🎓 控股·教育', 'Holding']
+      };
+      function getDomainSeries(r) {
+        var d = String((r && r.domain) || '').toLowerCase();
+        if (SERIES_MAP[d]) return SERIES_MAP[d];
+        if (d.endsWith('.sofayes.com')) return 'sofa';
+        return BU_TO_SERIES[r && r.bu_code] || 'edu';
+      }
+      var BU_LABEL = {
+        'BU-01': ['沙发超应用', 'SofaYes'],
+        'BU-02': ['金控矩阵', 'FinMatrix'],
+        'BU-03': ['企服基建', 'YesInfra'],
+        'BU-04': ['AI 应用', 'AI Verticals'],
+        'BU-05': ['本地生活·嘚滋', 'DEZI Retail'],
+        'BU-06': ['控股教育', 'Holding·Edu']
+      };
 
       var DOMAIN_PRIORITY = {
-        'sofayes.com': 1,
-        'music.sofayes.com': 2,
-        'cloud-music.sofayes.com': 3,
-        'sofacut.sofayes.com': 4,
-        'dezi.life': 5,
-        'shinemight.com': 6,
+        'shinemight.com': 0.5,
+        'dezi.life': 1,
+        'wm.dezi.life': 1.5,
+        'dcdy.life': 2,
+        'sofayes.com': 3,
+        'music.sofayes.com': 4,
+        'cloud-music.sofayes.com': 4.5,
+        'sofacut.com': 5,
+        'sofacut.sofayes.com': 5.5,
         'hmm.sale': 10,
         'novelyes.com': 11,
         'marrychat.com': 12,
@@ -1407,67 +2394,56 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
         'seeok.cn': 55,
         'setupyes.com': 60,
         'taxyesai.com': 61,
-        'taxyes.cn': 62,
         'uptoyes.com': 63,
         'tidyyes.com': 64,
         'sheng.sale': 65,
-        'dcdy.life': 66,
-        'tocads.com': 67,
-        'fitjobai.com': 68,
-        'idles.cn': 69,
-        'myall.link': 70,
         'skomolr.cn': 71,
         'ainfrai.com': 72,
-        'ainfrai.xyz': 73,
-        'xallin.cn': 74
+        'ainfrai.xyz': 73
       };
 
       var ADMIN_PROJECT_DESC = {
-        'sofayes.com': ['阵营超级流量母舰：短视频/长视频内容、IM 社交、商城与 AI 教育总入口', 'Super App Flagship: short/long video feed, IM social, mall & AI education'],
-        'music.sofayes.com': ['沙发耶音乐 SofaMusic 主站：无损曲库、听歌识曲与 iOS/桌面端直连', 'SofaMusic Primary: lossless catalog, audio recognition & native app hub'],
-        'cloud-music.sofayes.com': ['沙发耶音乐云端节点：全网云端曲库同步与 iOS 客户端在线安装分发', 'SofaMusic Cloud Node: global catalog sync & iOS app OTA distribution'],
-        'sofacut.sofayes.com': ['沙发剪 SofaCut（临时域名）：AI 智能视频剪辑工坊与多轨时间轴编辑器', 'SofaCut (Temp Domain): AI video editor & multitrack WebCodecs studio'],
-        'dezi.life': ['嘚滋本地生活与智慧餐饮：自助火锅官网、供应链与门店 Dezi OS', 'DEZI Local-Life & Smart Dining: hotpot flagship, supply chain & Dezi OS'],
-        'shinemight.com': ['ShineMight 集团控股总门户、全矩阵统一入口与电子音乐创意厂牌', 'ShineMight Holding Portal: matrix hub & electronic music label'],
-        'hmm.sale': ['跨境电商综合商场：生态严选好物、XPayes 结算与包税集运履约', 'Cross-Border Mall: house brands, XPayes checkout & DDP fulfillment'],
-        'novelyes.com': ['AI 小说出海、短剧脚本创作与多语种故事生成引擎', 'AI Fiction & Short-Drama Script Studio for global publishing'],
-        'marrychat.com': ['真实严谨的精品单身交友社区（血型/星座/性格匹配）', 'Curated Singles Community with verified authentic profiles'],
-        'ieternal.life': ['数字记忆典藏、本人授权 AI 声音与人格记忆保存平台', 'Consent-verified Digital Memory & Voice Archiving Studio'],
-        'xmyall.com': ['创作者全网多平台社交链接与个人数字名片聚合页', 'Unified Link-in-Bio Hub & Digital Card for creators'],
-        'xpayes.com': ['全球支付与多币种钱包网关、商户收单及四流合一清算入口', 'Global Payment & Multi-Currency Wallet Gateway (sandbox testing)'],
-        'usdfirm.com': ['USDF 稳定币协议、多签财资储备与链上透明度公示（物理隔离）', 'USDF Stablecoin Protocol & Reserve Transparency Portal (isolated)'],
-        'itisdeal.com': ['独立加密货币与衍生品撮合交易所及跟单系统（物理隔离）', 'Isolated Crypto Spot/Derivatives Exchange & Copy-Trading Engine'],
-        'itiscoin.com': ['底层财资清算、生息资产中心与生态权益治理通证（非交易所）', 'Treasury Settlement, Yield Hub & Ecosystem Governance Token'],
-        'asdcoin.com': ['ItisCoin 官方备用域名与财资治理镜像节点', 'Official Backup Domain for ItisCoin Treasury & Governance'],
-        'fitjob.ai': ['AI 招聘筛选、跨店实训背调网络与全球 EOR 灵活用工平台', 'AI Recruiting, Vetting & Global EOR Workforce Platform'],
-        'aiads.chat': ['对话式 AI 广告投放助手、创意生成与前置合规审查平台', 'Conversational AI Ad-Campaign & Compliance Copilot'],
-        'idles.site': ['分布式闲置 GPU 算力调度、租售与按需计费集群网络', 'Distributed Idle GPU Compute Marketplace & Rental Cluster'],
-        'lookplum.com': ['望梅品牌古法酸梅汤与东方草本饮品独立站', 'LookPlum Herbal Beverage & Plum Drink Brand Storefront'],
-        'trelry.com': ['自有商标消费品牌：极简现代服装、首饰与美妆护肤独立站', 'Trelry House Brand: apparel, jewelry & skincare storefront'],
-        'skomolr.com': ['自有商标美妆护肤品牌独立站（国际主站）', 'Skomolr Independent Beauty & Botanical Skincare Storefront'],
-        'persntrny.com': ['佩袭妮/铂妮自有女装服饰商标官网', 'Persntrny Contemporary Womenswear Brand Storefront'],
-        'decdics.com': ['嘚滋餐饮管理与风味研发早期域名（业务主入口已归口 dezi.life）', 'DECDICS Legacy Culinary Domain (consolidated under dezi.life)'],
-        'xallin.xyz': ['All in AI 战略聚合入口与前沿 AI 效率工具实验矩阵', 'XAllIn AI Strategy Hub & Experimental Productivity Lab'],
-        'xteacher.xyz': ['AI 虚拟私教与个性化自适应学习伴侣实验站', 'XTeacher AI Private Tutor & Adaptive Learning Companion'],
-        'alledu.xyz': ['沉浸式双语互动学习与语言精读训练平台', 'AllEdu Interactive Bilingual Reading & Language Studio'],
-        'ailedu.xyz': ['AI 互动课堂与自适应语言学习练习空间', 'AilEdu AI-Assisted Classroom & Language Practice Space'],
-        'hllo.cn': ['轻量化多媒体与视频实用工具实验短域名', 'Hllo Lightweight Media Utility Experimental Node'],
-        'seeok.cn': ['早期注册备用短域名与极简互联网工具实验站', 'SeeOK Legacy Reserve Domain & Minimalist Web Utility'],
-        'setupyes.com': ['注册易：全球公司极速注册、海外秘书地址、牌照与税号基建（储备）', 'SetupYes: Global Company Formation & Secretary Infra (Reserved)'],
-        'taxyesai.com': ['税易 AI：全球节税路由引擎、转移定价与跨境合规规划（储备）', 'TaxYes AI: Global Tax Routing & Cross-Border Compliance (Reserved)'],
-        'taxyes.cn': ['税易国内版：1039 无票合规与国内税收园区核定匹配（储备）', 'TaxYes China: 1039 & Domestic Tax Park Compliance (Reserved)'],
-        'uptoyes.com': ['达易/速易：智能跨境集运、包税清关与末端物流履约网络（储备）', 'UptoYes: Smart Cross-Border Logistics & DDP Customs (Reserved)'],
-        'tidyyes.com': ['TidyYes：现代企业办公流程与数字化档案整理工具（储备）', 'TidyYes: Modern Office Workflow & Archive Organizer (Reserved)'],
-        'sheng.sale': ['省手 SHENGSALE：数字权益、C2M 跨境特卖与供应链集采（储备）', 'ShengSale: Digital Perks & C2M Wholesale Platform (Reserved)'],
-        'dcdy.life': ['肚肠得意·生鲜火锅品牌官网（隶属嘚滋餐饮，储备）', 'DCDY Fresh Hotpot Brand Portal (Dezi Group, Reserved)'],
-        'tocads.com': ['TocAds：AI 广告创意工作室与投流域名（储备）', 'TocAds: Creative Ad Studio Reserve Domain'],
-        'fitjobai.com': ['FitJob 备用主域与国际人才对接镜像站（储备）', 'FitJobAI Mirror Domain for FitJob Recruiting (Reserved)'],
-        'idles.cn': ['Idles 国内 GPU 算力调度与开发者社区备用域（储备）', 'Idles China Reserve Domain for GPU Compute Cluster'],
-        'myall.link': ['MyAll 极简创作者链接聚合名片备用短域名（储备）', 'MyAll Reserve Short Domain for XMyAll Link-in-Bio'],
-        'skomolr.cn': ['Skomolr 护肤品牌中国区官网备用域名（储备）', 'Skomolr China Storefront Reserve Domain'],
-        'ainfrai.com': ['AI 底层基础设施（AI Infra）战略储备主域名', 'AInfra AI Infrastructure Reserve Domain (.com)'],
-        'ainfrai.xyz': ['AI 底层基础设施（AI Infra）技术实验储备节点', 'AInfra AI Infrastructure Lab Reserve Node (.xyz)'],
-        'xallin.cn': ['All in AI 战略中国区聚合备用节点（储备）', 'XAllIn China Reserve Domain (.cn)']
+        'sofayes.com': ['沙发 SofaYes 超级应用主站：即时通讯、视频、严选商品', 'SofaYes Super App: IM, video & commerce'],
+        'music.sofayes.com': ['沙发音乐主站：云端曲库与客户端入口', 'SofaMusic Primary: lossless catalog & app hub'],
+        'cloud-music.sofayes.com': ['沙发音乐云端版：手机 App 直连曲库与安装包分发', 'SofaMusic Cloud: mobile app & OTA distribution'],
+        'sofacut.com': ['沙发剪 SofaCut：AI 视频剪辑主站与客户端下载', 'SofaCut: AI video editor & download hub'],
+        'sofacut.sofayes.com': ['沙发剪备用入口：AI 视频剪辑工作坊', 'SofaCut Alias: AI video studio'],
+        'dezi.life': ['嘚滋 DEZI：自助火锅官网、手机端 /dezi-os/h5 与门店核销 /m', 'DEZI: dining flagship, mobile /dezi-os/h5 & /m'],
+        'wm.dezi.life': ['望梅 LookPlum：东方炭焙乌梅与草本饮品（子域名）', 'LookPlum: herbal plum beverage sub-domain'],
+        'shinemight.com': ['ShineMight 集团官网与控股总门户', 'ShineMight Holding Portal & matrix hub'],
+        'hmm.sale': ['惠买卖跨境商场：严选好物与包税履约', 'Hmm.Sale Cross-Border Mall'],
+        'novelyes.com': ['AI 小说与短剧脚本出海创作平台', 'NovelYes AI Fiction & Drama Studio'],
+        'marrychat.com': ['精品单身交友社区（匹配与实名认证）', 'MarryChat Curated Singles Community'],
+        'ieternal.life': ['数字记忆典藏与本人授权声音保存平台', 'iEternal Digital Memory Studio'],
+        'xmyall.com': ['全网多平台创作者主页聚合名片', 'XMyAll Creator Link-in-Bio Hub'],
+        'xpayes.com': ['全球支付网关与钱包清算模块（隔离测试）', 'XPayes Payment Gateway (sandbox)'],
+        'usdfirm.com': ['USDF 稳定币协议与储备透明度公示（隔离）', 'USDFirm Stablecoin Protocol (isolated)'],
+        'itisdeal.com': ['独立加密货币撮合交易模块（物理隔离）', 'ItisDeal Exchange Engine (isolated)'],
+        'itiscoin.com': ['底层财资清算与生态权益通证中心', 'ItisCoin Treasury & Governance Hub'],
+        'asdcoin.com': ['ItisCoin 官方备用域名镜像', 'ASDCoin Backup Domain'],
+        'fitjob.ai': ['AI 招聘筛选与全球灵活用工平台', 'FitJob AI Recruiting & EOR Platform'],
+        'aiads.chat': ['对话式 AI 广告投流助手与创意合规审查', 'AIAds Conversational Ad Copilot'],
+        'idles.site': ['闲置 GPU 算力调度与租售集群', 'Idles Distributed GPU Compute Cluster'],
+        'lookplum.com': ['望梅酸梅汤与东方草本饮品独立站', 'LookPlum Herbal Beverage Storefront'],
+        'trelry.com': ['自有服饰、首饰与护肤品牌独立站', 'Trelry Apparel & Beauty Storefront'],
+        'skomolr.com': ['自有美妆护肤品牌独立主站', 'Skomolr Skincare Storefront'],
+        'persntrny.com': ['佩袭妮女装品牌官网', 'Persntrny Womenswear Storefront'],
+        'decdics.com': ['嘚滋早期餐饮域名（主业务已归口 dezi.life）', 'DECDICS Legacy Domain'],
+        'xallin.xyz': ['All in AI 聚合入口与工具实验矩阵', 'XAllIn AI Strategy Hub'],
+        'xteacher.xyz': ['AI 虚拟私教与自适应学习助手', 'XTeacher AI Private Tutor'],
+        'alledu.xyz': ['双语互动学习与精读训练平台', 'AllEdu Interactive Language Studio'],
+        'ailedu.xyz': ['AI 互动课堂与语言练习空间', 'AilEdu AI Classroom Space'],
+        'hllo.cn': ['多媒体与视频下载工具实验短域名', 'Hllo Media Utility Node'],
+        'seeok.cn': ['早期备用短域名实验站', 'SeeOK Reserve Domain'],
+        'setupyes.com': ['注册易：全球公司注册与税号合规基建', 'SetupYes Global Entity Infra'],
+        'taxyesai.com': ['税易 AI：全球节税路由与合规规划', 'TaxYes AI Global Tax Engine'],
+        'uptoyes.com': ['达易：智能跨境物流与包税清关网', 'UptoYes Cross-Border Logistics'],
+        'tidyyes.com': ['TidyYes：办公流程与档案整理工具', 'TidyYes Workflow Organizer'],
+        'sheng.sale': ['省手：数字权益与 C2M 供应链特卖', 'ShengSale C2M Perks & Wholesale'],
+        'dcdy.life': ['肚肠得意·生鲜火锅品牌官网', 'DCDY Fresh Hotpot Brand Portal'],
+        'skomolr.cn': ['Skomolr 中国区官网备用域', 'Skomolr China Domain'],
+        'ainfrai.com': ['AI 底层基础设施战略主域名', 'AInfra AI Infra Domain (.com)'],
+        'ainfrai.xyz': ['AI 底层基础设施实验备用域', 'AInfra Reserve Domain (.xyz)']
       };
 
       function esc(s) {
@@ -1477,6 +2453,51 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      function ensureRS(r) {
+        if (!r.route_switches || typeof r.route_switches !== 'object') {
+          r.route_switches = {
+            test_root: { enabled: false, origin: '' },
+            test_dirs: [
+              { key: 'a', enabled: false, origin: '', label: '' },
+              { key: 'b', enabled: false, origin: '', label: '' },
+              { key: 'c', enabled: false, origin: '', label: '' },
+              { key: 'd', enabled: false, origin: '', label: '' },
+              { key: 'e', enabled: false, origin: '', label: '' },
+              { key: 'f', enabled: false, origin: '', label: '' }
+            ],
+            prod_dirs: []
+          };
+        }
+        if (!r.route_switches.test_root) r.route_switches.test_root = { enabled: false, origin: '' };
+        if (!Array.isArray(r.route_switches.test_dirs)) r.route_switches.test_dirs = [];
+        if (!Array.isArray(r.route_switches.prod_dirs)) r.route_switches.prod_dirs = [];
+        return r.route_switches;
+      }
+
+      function isRootOn(r) {
+        return r.mode === 'live' || r.mode === 'ab_live' || r.mode === 'canary';
+      }
+
+      function isApexPrimary(dom) {
+        if (!dom || CRAWLER_LOCKED_DOMAINS[dom]) return false;
+        return dom.split('.').filter(Boolean).length <= 2;
+      }
+
+      function hasAnyTestOn(r) {
+        var rs = ensureRS(r);
+        if (rs.test_root && rs.test_root.enabled) return true;
+        return rs.test_dirs.some(function(d) { return d.enabled; });
+      }
+
+      function nextFreeLetter(list) {
+        var used = {};
+        (list || []).forEach(function(d) { used[d.key] = true; });
+        for (var i = 0; i < LETTERS.length; i++) {
+          if (!used[LETTERS[i]]) return LETTERS[i];
+        }
+        return '';
       }
 
       function getProjectDesc(r) {
@@ -1493,77 +2514,553 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
         }).then(function(r) { return r.json(); });
       }
 
-      function toast(msg) {
+      function enqueueDomain(dom, taskFn) {
+        var prev = domainQueues[dom] || Promise.resolve();
+        var next = prev.then(taskFn, taskFn);
+        domainQueues[dom] = next;
+        return next;
+      }
+
+      function toast(msg, isErr) {
         var el = document.getElementById('toastEl');
         el.textContent = msg;
+        el.style.background = isErr ? '#F43F5E' : '#10B981';
+        el.style.color = isErr ? '#FFFFFF' : '#04130D';
         el.style.display = 'block';
         clearTimeout(window.__tTimer);
         window.__tTimer = setTimeout(function() { el.style.display = 'none'; }, 2600);
       }
 
       function hostUrl(dom, path) {
-        var h = dom === 'marrychat.com' ? 'www.marrychat.com' : dom;
+        var h = dom === 'marrychat.com' ? 'www.marrychat.com' : (dom === 'dezi.life' ? 'www.dezi.life' : dom);
         return 'https://' + h + path;
+      }
+
+      function matchesCurrentFilters(r, ignoreStatusFilter) {
+        var q = document.getElementById('qInput').value.trim().toLowerCase();
+        if (curBu === 'CURRENT' && r.domain !== focusDom) return false;
+        if (curBu !== 'ALL' && curBu !== 'CURRENT' && getDomainSeries(r) !== curBu) return false;
+        var rs = ensureRS(r);
+        if (!ignoreStatusFilter && curStatusFilter !== 'ALL') {
+          if (curStatusFilter === 'root_on' && !isRootOn(r)) return false;
+          if (curStatusFilter === 'test_on' && !hasAnyTestOn(r)) return false;
+          if (curStatusFilter === 'has_prod_dir' && rs.prod_dirs.length === 0) return false;
+        }
+        if (q) {
+          var dirPaths = rs.test_dirs.map(function(d) { return '/test/' + d.key; })
+            .concat(rs.prod_dirs.map(function(d) { return '/' + d.key; }))
+            .join(' ');
+          var hay = (r.domain + ' /test ' + dirPaths + ' ' + getProjectDesc(r) + ' ' + (r.brand_name_zh || '') + ' ' + (r.brand_name_en || '') + ' ' + (r.bu_code || '')).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
       }
 
       function renderStatic() {
         document.documentElement.lang = zh ? 'zh-CN' : 'en';
-        document.getElementById('hdrTitle').textContent = zh ? '全矩阵门禁与 A/B/C 实验总控' : 'Matrix Gate & A/B/C Console';
+        document.getElementById('hdrTitle').textContent = zh ? 'ShineMight 全矩阵独立开关' : 'ShineMight Matrix Switches';
         document.getElementById('hdrSub').textContent = zh
-          ? ('统一规范 /test · /test/admin · /test/a|b|c · 边缘 3s 热同步')
-          : ('Unified /test · /test/admin · /test/a|b|c · 3s Edge Sync');
+          ? '逐条独立开关 · 按字母增删测试/正式目录 · 非主域全面禁爬虫'
+          : 'Independent route switches · Manual A-Z dirs · Crawlers blocked outside primary domain';
+        document.getElementById('adminHomeBtn').textContent = zh ? '🛡️ 管理后台' : '🛡️ Admin';
+        document.getElementById('statLinkBtn').textContent = zh ? '📊 统计台 ↗' : '📊 Stat ↗';
+        document.getElementById('analyticsLinkBtn').textContent = zh ? '📈 看板' : '📈 BI';
+        document.getElementById('moreBiLinkBtn').textContent = zh ? '📈 BI 看板 ↗' : '📈 BI Board ↗';
         document.getElementById('langBtn').textContent = zh ? 'EN' : '中文';
-        document.getElementById('moreMenuBtn').textContent = zh ? '体验码与批量' : 'Passes & Batch';
-        document.getElementById('klTotal').textContent = zh ? '纳管域名 (已挂载)' : 'Domains (Mounted)';
-        document.getElementById('klMaint').textContent = zh ? '对外锁闭 (维护/品牌)' : 'Locked (Maint/Brand)';
-        document.getElementById('klAb').textContent = zh ? 'A/B/C 赛马灰度中' : 'A/B/C & Canary';
-        document.getElementById('klLive').textContent = zh ? '正式全量开放' : 'Public Live';
-        document.getElementById('qInput').placeholder = zh ? '搜索域名、项目描述、品牌或业务群...' : 'Search domain, description, or BU...';
-        document.getElementById('newPassBtn').textContent = zh ? '+ 签发体验码' : '+ Issue Pass';
+        document.getElementById('moreMenuBtn').textContent = zh ? '更多' : 'More';
+        var embedMoreEl = document.getElementById('embedMoreBtn');
+        if (embedMoreEl) embedMoreEl.textContent = zh ? '更多操作' : 'More';
+        document.getElementById('klTotal').textContent = zh ? '全部站点' : 'All Sites';
+        document.getElementById('klRootOn').textContent = zh ? '主域名已开' : 'Primary Live';
+        document.getElementById('klTestOn').textContent = zh ? '测试目录已开' : 'Test Active';
+        document.getElementById('klProdDir').textContent = zh ? '已加正式目录' : 'With Prod Dirs';
+        document.getElementById('qInput').placeholder = zh ? '搜索站名、域名或目录（如：dezi、/test/a）...' : 'Search site, domain, or /test/a...';
+        document.getElementById('toggleCompactBtn').textContent = compactOff
+          ? (zh ? '显示全部' : 'Show All')
+          : (zh ? '只看已开' : 'Active Only');
 
-        document.getElementById('lblAbToggle').textContent = zh ? '闭门测试态启用自动 A/B/C 分桶' : 'Enable Auto A/B/C Bucketing in Test';
-        document.getElementById('optAbOn').textContent = zh ? '开启 A/B/C 分流' : 'Enabled';
-        document.getElementById('optAbOff').textContent = zh ? '关闭（默认走主版本）' : 'Disabled';
-        document.getElementById('lblCanaryPct').textContent = zh ? '灰度放行比例 Canary (%)' : 'Canary Public Traffic (%)';
-        document.getElementById('abCancelBtn').textContent = zh ? '取消' : 'Cancel';
-        document.getElementById('abSaveBtn').textContent = zh ? '保存边缘实验配置' : 'Save A/B/C Policy';
-        document.querySelectorAll('[data-win]').forEach(function(b) {
-          var k = b.getAttribute('data-win').toUpperCase();
-          b.textContent = zh ? ('晋升 ' + k + ' 为全量') : ('Promote ' + k);
-        });
+        document.getElementById('lblPickLetter').textContent = zh ? '或手动选择字母（A - Z）' : 'Or pick any letter (A - Z)';
+        document.getElementById('lblAddEnabled').textContent = zh ? '添加后立即打开该目录开关' : 'Turn switch ON immediately';
+        document.getElementById('lblAddOrigin').textContent = zh ? '目标源站 URL（选填，留空默认本站）' : 'Target Origin URL (optional)';
+        document.getElementById('lblAddLabel').textContent = zh ? '目录备注（选填）' : 'Note label (optional)';
+        document.getElementById('addDirCancelBtn').textContent = zh ? '取消' : 'Cancel';
 
-        document.getElementById('moreTitle').textContent = zh ? '限时体验码签发与批量控制' : 'Guest Passes & Batch Control';
-        document.getElementById('lblPassDom').textContent = zh ? '授权域名（填 * 通配全矩阵）' : 'Target Domain (* for all)';
+        document.getElementById('lblMetaOrigin').textContent = zh ? '自定义源站 URL（留空则默认映射本站）' : 'Custom Origin URL (blank = current site)';
+        document.getElementById('lblMetaLabel').textContent = zh ? '备注名称（选填）' : 'Label (optional)';
+        document.getElementById('metaCancelBtn').textContent = zh ? '取消' : 'Cancel';
+        document.getElementById('metaSaveBtn').textContent = zh ? '保存目录配置' : 'Save';
+
+        document.getElementById('popBrandBtn').textContent = zh ? '✨ 设为形象页模式' : '✨ Set Brand Page';
+        document.getElementById('popPreviewBtn').textContent = zh ? '🔑 管理员预览主站 ↗' : '🔑 Admin Preview ↗';
+        document.getElementById('popCloseTestBtn').textContent = zh ? '🔒 关全部测试' : '🔒 Off Tests';
+        document.getElementById('popTabDirs').textContent = zh ? '测试与目录开关' : 'Test & Dir Switches';
+        document.getElementById('popTabAb').textContent = zh ? 'A/B/C 分流与灰度' : 'A/B/C & Canary';
+        document.getElementById('lblAbToggle').textContent = zh ? '高级：A-F 六变体分桶实验' : 'Advanced: A-F Bucketing';
+        document.getElementById('optAbOn').textContent = zh ? '开启分流' : 'Enabled';
+        document.getElementById('optAbOff').textContent = zh ? '关闭分流' : 'Disabled';
+        document.getElementById('lblCanaryPct').textContent = zh ? '灰度放行比例 (%)' : 'Canary Traffic (%)';
+        document.getElementById('abSaveBtn').textContent = zh ? '保存分流设置' : 'Save A/B/C Settings';
+
+        document.getElementById('moreTitle').textContent = zh ? '总控设置 · 密码与体验码' : 'Console Settings & Passes';
+        document.getElementById('moreLangBtn').textContent = zh ? '🌐 切换为 English' : '🌐 切换为中文';
+        document.getElementById('batchMaintBtn').textContent = zh ? '🔒 当前主域全关' : '🔒 Lock Filtered Roots';
+        document.getElementById('openAuditBtn').textContent = zh ? '📋 查看操作审计日志' : '📋 Switch Audit Logs';
+        document.getElementById('auditTitle').textContent = zh ? '📋 开关操作审计日志' : '📋 Switch Operation Audit Logs';
+        document.getElementById('auditFilterInput').placeholder = zh ? '按域名筛选日志（留空看全矩阵）...' : 'Filter by domain (blank = all)...';
+        document.getElementById('auditRefreshBtn').textContent = zh ? '刷新' : 'Refresh';
+        document.getElementById('closeAuditBtn').textContent = zh ? '关闭' : 'Close';
+        document.getElementById('pwdSectionTitle').textContent = zh ? '🔐 修改后台管理密码' : '🔐 Change Admin Password';
+        document.getElementById('newPwd1').placeholder = zh ? '输入新密码（至少 8 位）' : 'New password (min 8 chars)';
+        document.getElementById('newPwd2').placeholder = zh ? '再次确认新密码' : 'Confirm new password';
+        document.getElementById('savePwdBtn').textContent = zh ? '更新管理密码' : 'Update Password';
+        document.getElementById('passSectionTitle').textContent = zh ? '🎟️ 限时测试体验码' : '🎟️ Guest Test Passes';
+        document.getElementById('lblPassDom').textContent = zh ? '授权域名（* 代表全矩阵）' : 'Domain (* for all)';
         document.getElementById('lblPassTtl').textContent = zh ? '有效时长 (小时)' : 'TTL (Hours)';
-        document.getElementById('lblPassMax').textContent = zh ? '最大激活设备数' : 'Max Devices';
-        document.getElementById('lblPassVars').textContent = zh ? '允许变体 (a,b,c)' : 'Allowed Variants';
-        document.getElementById('lblPassNote').textContent = zh ? '备注标签（如：投资人预览）' : 'Note Label';
-        document.getElementById('genPassSubmit').textContent = zh ? '立即生成体验码与分享短链' : 'Generate Pass & Link';
-        document.getElementById('batchMaintBtn').textContent = zh ? '当前筛选全锁闭' : 'Lock Filtered';
-        document.getElementById('batchLiveBtn').textContent = zh ? '当前筛选全开放' : 'Open Filtered';
-        document.getElementById('logoutBtn').textContent = zh ? '退出管理态' : 'Sign Out';
-        document.getElementById('closeMoreBtn').textContent = zh ? '收起抽屉' : 'Close';
+        document.getElementById('lblPassMax').textContent = zh ? '最大设备数' : 'Max Devices';
+        document.getElementById('lblPassVars').textContent = zh ? '允许字母目录 (如 a,b,c,d,e,f)' : 'Allowed letters (e.g. a,b,c,d,e,f)';
+        document.getElementById('lblPassNote').textContent = zh ? '备注（如：外部体验）' : 'Label';
+        document.getElementById('genPassSubmit').textContent = zh ? '生成并复制体验链接' : 'Generate & Copy Link';
+        document.getElementById('logoutBtn').textContent = zh ? '退出登录' : 'Sign Out';
+        document.getElementById('closeMoreBtn').textContent = zh ? '收起' : 'Close';
+
+        document.querySelectorAll('[data-sfilter]').forEach(function(el) {
+          el.classList.toggle('act', el.getAttribute('data-sfilter') === curStatusFilter);
+        });
 
         var tabs = document.getElementById('buTabs');
         tabs.innerHTML = '';
-        BU_LIST.forEach(function(bu) {
-          if (bu === 'CURRENT' && (!focusDom || focusDom === 'shinemight.com')) return;
+        var seriesCounts = {};
+        rows.forEach(function(item) {
+          var sk = getDomainSeries(item);
+          seriesCounts[sk] = (seriesCounts[sk] || 0) + 1;
+        });
+        BU_DEFS.forEach(function(b) {
+          if (b.k === 'CURRENT' && (!focusDom || focusDom === 'shinemight.com')) return;
           var btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'chip' + (curBu === bu ? ' active' : '');
-          btn.textContent = bu === 'ALL' ? (zh ? '全部矩阵' : 'All Matrix') : (bu === 'CURRENT' ? (zh ? ('当前站: ' + focusDom) : ('Current: ' + focusDom)) : bu);
-          btn.addEventListener('click', function() { curBu = bu; renderStatic(); renderGrid(); });
+          btn.className = 'chip' + (curBu === b.k ? ' active' : '');
+          if (b.k === 'CURRENT') {
+            btn.textContent = zh ? ('当前: ' + focusDom) : ('Current: ' + focusDom);
+          } else if (b.k === 'ALL') {
+            btn.textContent = (zh ? b.zh : b.en) + (rows.length ? ' (' + rows.length + ')' : '');
+          } else {
+            var cnt = seriesCounts[b.k] || 0;
+            btn.textContent = (zh ? b.zh : b.en) + (rows.length ? ' (' + cnt + ')' : '');
+          }
+          btn.addEventListener('click', function() { curBu = b.k; renderStatic(); renderGrid(); });
           tabs.appendChild(btn);
         });
       }
 
+      function syncRowFromServer(dom, srvRow) {
+        if (!srvRow) return;
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].domain === dom) {
+            rows[i] = Object.assign({}, rows[i], srvRow);
+            ensureRS(rows[i]);
+            break;
+          }
+        }
+      }
+
+      function mutateRouteOptimistic(r, applyLocalFn, rollbackFn, payload, successMsg) {
+        applyLocalFn();
+        renderGrid();
+        if (curPopoverDom === r.domain) renderDomainPopover();
+        enqueueDomain(r.domain, function() {
+          return api(Object.assign({ action: 'mutate_route', domain: r.domain }, payload)).then(function(res) {
+            if (res && res.ok) {
+              if (res.row) syncRowFromServer(r.domain, res.row);
+              renderGrid();
+              if (curPopoverDom === r.domain) renderDomainPopover();
+              toast(successMsg);
+            } else {
+              rollbackFn();
+              renderGrid();
+              if (curPopoverDom === r.domain) renderDomainPopover();
+              toast(zh ? '保存失败，已自动恢复原状态' : 'Save failed, rolled back', true);
+            }
+          }).catch(function() {
+            rollbackFn();
+            renderGrid();
+            if (curPopoverDom === r.domain) renderDomainPopover();
+            toast(zh ? '网络异常，已自动恢复原状态' : 'Network error, rolled back', true);
+          });
+        });
+      }
+
+      function openAddDirSheet(r, scope) {
+        var rs = ensureRS(r);
+        var existingList = scope === 'test' ? rs.test_dirs : rs.prod_dirs;
+        var usedSet = {};
+        existingList.forEach(function(d) { usedSet[d.key] = true; });
+        var nextKey = nextFreeLetter(existingList);
+        if (!nextKey) {
+          toast(zh ? 'A - Z 共 26 个字母目录已全部添加完' : 'All 26 letters (A-Z) already added', true);
+          return;
+        }
+        document.getElementById('addDirDom').value = r.domain;
+        document.getElementById('addDirScope').value = scope;
+        document.getElementById('addDirKey').value = nextKey;
+        document.getElementById('addDirOrigin').value = '';
+        document.getElementById('addDirLabel').value = '';
+        document.getElementById('addEnabledSwitch').setAttribute('aria-checked', 'false');
+
+        var prefix = scope === 'test' ? '/test/' : '/';
+        document.getElementById('addDirTitle').textContent = scope === 'test'
+          ? (zh ? ('新增测试目录 · ' + r.domain) : ('Add Test Dir · ' + r.domain))
+          : (zh ? ('新增正式目录 · ' + r.domain) : ('Add Prod Dir · ' + r.domain));
+        document.getElementById('addDirHint').textContent = zh
+          ? ('新增后将生成一条独立开关（如 ' + r.domain + prefix + nextKey + '），且强制禁止所有搜索引擎与 AI 爬虫抓取。')
+          : ('Creates an independent switch (' + r.domain + prefix + nextKey + ') with strict crawler blocking.');
+        document.getElementById('quickAddNextBtn').textContent = zh
+          ? ('⚡ 一键添加下一个字母：' + r.domain + prefix + nextKey)
+          : ('⚡ Quick Add Next: ' + r.domain + prefix + nextKey);
+
+        function refreshSubmitLabel() {
+          var selK = document.getElementById('addDirKey').value;
+          document.getElementById('addDirSubmitBtn').textContent = zh
+            ? ('确认添加 ' + prefix + selK)
+            : ('Add ' + prefix + selK);
+        }
+
+        var lg = document.getElementById('letterGrid');
+        lg.innerHTML = '';
+        LETTERS.forEach(function(ch) {
+          var isUsed = Boolean(usedSet[ch]);
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'l-btn' + (isUsed ? ' used' : (ch === nextKey ? ' sel' : ''));
+          b.disabled = isUsed;
+          b.textContent = ch;
+          b.setAttribute('data-letter', ch);
+          if (!isUsed) {
+            b.addEventListener('click', function() {
+              document.getElementById('addDirKey').value = ch;
+              lg.querySelectorAll('.l-btn').forEach(function(x) {
+                x.classList.toggle('sel', x.getAttribute('data-letter') === ch);
+              });
+              refreshSubmitLabel();
+            });
+          }
+          lg.appendChild(b);
+        });
+        refreshSubmitLabel();
+        document.getElementById('addDirSheet').classList.add('open');
+      }
+
+      function commitAddDir(r, scope, key, enabled, origin, label) {
+        var rs = ensureRS(r);
+        var list = scope === 'test' ? rs.test_dirs : rs.prod_dirs;
+        if (list.some(function(d) { return d.key === key; })) return;
+        var prevSnapshot = list.slice();
+        var prefix = scope === 'test' ? '/test/' : '/';
+        mutateRouteOptimistic(
+          r,
+          function() {
+            list.push({ key: key, enabled: enabled, origin: origin, label: label });
+            list.sort(function(a, b) { return a.key.localeCompare(b.key); });
+          },
+          function() {
+            if (scope === 'test') rs.test_dirs = prevSnapshot;
+            else rs.prod_dirs = prevSnapshot;
+          },
+          { op: 'add_dir', scope: scope, key: key, enabled: enabled, origin: origin, label: label },
+          (zh ? '已添加独立开关 ' : 'Added switch ') + r.domain + prefix + key
+        );
+      }
+
+      function openDirMetaSheet(r, scope, key, curOrigin, curLabel) {
+        var pathDisplay = scope === 'test_root' ? '/test' : (scope === 'test' ? ('/test/' + key) : ('/' + key));
+        document.getElementById('dirMetaTitle').textContent = (zh ? '目录源站设置 · ' : 'Route Origin · ') + r.domain + pathDisplay;
+        document.getElementById('metaDom').value = r.domain;
+        document.getElementById('metaScope').value = scope;
+        document.getElementById('metaKey').value = key || '';
+        document.getElementById('metaOriginInput').value = curOrigin || '';
+        document.getElementById('metaLabelInput').value = curLabel || '';
+        document.getElementById('metaLabelWrap').style.display = scope === 'test_root' ? 'none' : 'flex';
+        document.getElementById('dirMetaSheet').classList.add('open');
+      }
+
+      function openDomainPopover(r, tab) {
+        curPopoverDom = r.domain;
+        curPopoverTab = tab || 'dirs';
+        renderDomainPopover();
+        document.getElementById('domainPopoverMask').classList.add('open');
+      }
+
+      function closeDomainPopover() {
+        curPopoverDom = '';
+        document.getElementById('domainPopoverMask').classList.remove('open');
+      }
+
+      function renderDomainPopover() {
+        if (!curPopoverDom) return;
+        var r = rows.find(function(x) { return x.domain === curPopoverDom; });
+        if (!r) { closeDomainPopover(); return; }
+        var rs = ensureRS(r);
+        var brandTitle = (zh ? r.brand_name_zh : r.brand_name_en) || r.domain;
+        document.getElementById('popDomBrand').textContent = brandTitle;
+        var urlEl = document.getElementById('popDomUrl');
+        urlEl.textContent = r.domain;
+        urlEl.href = hostUrl(r.domain, '/');
+        document.getElementById('popDomDesc').textContent = getProjectDesc(r);
+
+        var isDirs = curPopoverTab !== 'ab';
+        document.getElementById('popTabDirs').classList.toggle('act', isDirs);
+        document.getElementById('popTabAb').classList.toggle('act', !isDirs);
+        document.getElementById('popDirsPane').style.display = isDirs ? 'flex' : 'none';
+        document.getElementById('popAbPane').style.display = isDirs ? 'none' : 'block';
+
+        var anyTestOn = hasAnyTestOn(r);
+        var closeTestBtn = document.getElementById('popCloseTestBtn');
+        closeTestBtn.style.display = anyTestOn ? 'inline-flex' : 'none';
+        closeTestBtn.onclick = function() {
+          var prevTestRoot = Boolean(rs.test_root.enabled);
+          var prevDirStates = rs.test_dirs.map(function(d) { return Boolean(d.enabled); });
+          mutateRouteOptimistic(
+            r,
+            function() {
+              rs.test_root.enabled = false;
+              rs.test_dirs.forEach(function(d) { d.enabled = false; });
+            },
+            function() {
+              rs.test_root.enabled = prevTestRoot;
+              rs.test_dirs.forEach(function(d, idx) { d.enabled = prevDirStates[idx]; });
+            },
+            { op: 'close_all_test' },
+            r.domain + (zh ? ' 测试目录已一键全关' : ' all test dirs closed')
+          );
+        };
+
+        document.getElementById('popBrandBtn').onclick = function() {
+          var prevMode = r.mode;
+          r.mode = 'brand';
+          renderGrid();
+          renderDomainPopover();
+          api({ action: 'update_one', domain: r.domain, mode: 'brand' }).then(function(res) {
+            if (res && res.ok) toast(r.domain + (zh ? ' · 已切为品牌形象页' : ' · Brand mode active'));
+            else { r.mode = prevMode; renderGrid(); renderDomainPopover(); toast(zh ? '切换失败' : 'Update failed', true); }
+          });
+        };
+
+        document.getElementById('popPreviewBtn').onclick = function() {
+          api({ action: 'sign_preview', domain: r.domain, variant: '' }).then(function(res) {
+            if (res && res.ok && res.url) window.open(res.url, '_blank', 'noopener');
+          });
+        };
+
+        var stack = document.getElementById('popRowsStack');
+        stack.innerHTML = '';
+
+        // Test Root (/test)
+        stack.appendChild(buildSwitchRow({
+          kind: 'test',
+          routeKey: 'test_root',
+          displayUrl: r.domain + '/test',
+          href: hostUrl(r.domain, '/test'),
+          typeTag: zh ? '测试入口' : 'Test Root',
+          crawlAllowed: false,
+          origin: rs.test_root.origin,
+          enabled: Boolean(rs.test_root.enabled),
+          onEditMeta: function() { openDirMetaSheet(r, 'test_root', '', rs.test_root.origin, ''); },
+          onToggle: function() {
+            var prevVal = Boolean(rs.test_root.enabled);
+            var nextVal = !prevVal;
+            mutateRouteOptimistic(
+              r,
+              function() { rs.test_root.enabled = nextVal; },
+              function() { rs.test_root.enabled = prevVal; },
+              { op: 'toggle_test_root', enabled: nextVal },
+              r.domain + '/test ' + (nextVal ? (zh ? '已开启（禁爬虫）' : 'ON (No-Crawl)') : (zh ? '已关闭' : 'OFF'))
+            );
+          }
+        }));
+
+        // Test Alphabetical Subdirectories (/test/a..z)
+        rs.test_dirs.forEach(function(td) {
+          stack.appendChild(buildSwitchRow({
+            kind: 'test',
+            routeKey: 'test_' + td.key,
+            displayUrl: r.domain + '/test/' + td.key,
+            href: hostUrl(r.domain, '/test/' + td.key),
+            typeTag: (zh ? '测试 ' : 'Test ') + td.key.toUpperCase(),
+            crawlAllowed: false,
+            label: td.label,
+            origin: td.origin,
+            enabled: Boolean(td.enabled),
+            onEditMeta: function() { openDirMetaSheet(r, 'test', td.key, td.origin, td.label); },
+            onRemove: function() {
+              var snap = rs.test_dirs.slice();
+              mutateRouteOptimistic(
+                r,
+                function() { rs.test_dirs = rs.test_dirs.filter(function(x) { return x.key !== td.key; }); },
+                function() { rs.test_dirs = snap; },
+                { op: 'remove_dir', scope: 'test', key: td.key },
+                (zh ? '已移除 ' : 'Removed ') + r.domain + '/test/' + td.key
+              );
+            },
+            onToggle: function() {
+              var prevVal = Boolean(td.enabled);
+              var nextVal = !prevVal;
+              mutateRouteOptimistic(
+                r,
+                function() { td.enabled = nextVal; },
+                function() { td.enabled = prevVal; },
+                { op: 'toggle_dir', scope: 'test', key: td.key, enabled: nextVal },
+                r.domain + '/test/' + td.key + ' ' + (nextVal ? (zh ? '已开启（禁爬虫）' : 'ON (No-Crawl)') : (zh ? '已关闭' : 'OFF'))
+              );
+            }
+          }));
+        });
+
+        // Formal Alphabetical Directories (/a..z)
+        rs.prod_dirs.forEach(function(pd) {
+          stack.appendChild(buildSwitchRow({
+            kind: 'prod',
+            routeKey: 'prod_' + pd.key,
+            displayUrl: r.domain + '/' + pd.key,
+            href: hostUrl(r.domain, '/' + pd.key),
+            typeTag: (zh ? '正式目录 ' : 'Prod ') + pd.key.toUpperCase(),
+            crawlAllowed: false,
+            label: pd.label,
+            origin: pd.origin,
+            enabled: Boolean(pd.enabled),
+            onEditMeta: function() { openDirMetaSheet(r, 'prod', pd.key, pd.origin, pd.label); },
+            onRemove: function() {
+              var snap = rs.prod_dirs.slice();
+              mutateRouteOptimistic(
+                r,
+                function() { rs.prod_dirs = rs.prod_dirs.filter(function(x) { return x.key !== pd.key; }); },
+                function() { rs.prod_dirs = snap; },
+                { op: 'remove_dir', scope: 'prod', key: pd.key },
+                (zh ? '已移除 ' : 'Removed ') + r.domain + '/' + pd.key
+              );
+            },
+            onToggle: function() {
+              var prevVal = Boolean(pd.enabled);
+              var nextVal = !prevVal;
+              mutateRouteOptimistic(
+                r,
+                function() { pd.enabled = nextVal; },
+                function() { pd.enabled = prevVal; },
+                { op: 'toggle_dir', scope: 'prod', key: pd.key, enabled: nextVal },
+                r.domain + '/' + pd.key + ' ' + (nextVal ? (zh ? '已开启（禁爬虫）' : 'ON (No-Crawl)') : (zh ? '已关闭' : 'OFF'))
+              );
+            }
+          }));
+        });
+
+        var nextTest = nextFreeLetter(rs.test_dirs);
+        var nextProd = nextFreeLetter(rs.prod_dirs);
+        var addT = document.getElementById('popAddTestBtn');
+        addT.textContent = nextTest ? (zh ? ('+ 测试目录 /test/' + nextTest) : ('+ Test /test/' + nextTest)) : (zh ? '测试目录已满' : 'Test Full');
+        addT.disabled = !nextTest;
+        addT.onclick = function() { openAddDirSheet(r, 'test'); };
+
+        var addP = document.getElementById('popAddProdBtn');
+        addP.textContent = nextProd ? (zh ? ('+ 正式目录 /' + nextProd) : ('+ Prod /' + nextProd)) : (zh ? '正式目录已满' : 'Prod Full');
+        addP.disabled = !nextProd;
+        addP.onclick = function() { openAddDirSheet(r, 'prod'); };
+
+        // Populate A/B/C tab fields
+        var vars = Array.isArray(r.variants) ? r.variants : [];
+        document.getElementById('abDom').value = r.domain;
+        document.getElementById('abEnabledSel').value = r.ab_enabled ? 'true' : 'false';
+        document.getElementById('canaryPct').value = r.canary_percent || 0;
+        var vKeys = ['a', 'b', 'c', 'd', 'e', 'f'];
+        var vIds = ['wA', 'wB', 'wC', 'wD', 'wE', 'wF'];
+        vKeys.forEach(function(k, idx) {
+          var found = vars.find(function(x) { return x && String(x.key || '').toLowerCase() === k; });
+          var defW = idx === 0 ? 100 : 0;
+          var el = document.getElementById(vIds[idx]);
+          if (el) el.value = found ? (Number(found.weight) || 0) : defW;
+        });
+        var mStat = metricsMap[r.domain] || {};
+        document.getElementById('abMetricsBox').textContent = vKeys.map(function(k) {
+          var st = mStat[k] || { exp: 0, conv: 0 };
+          return k.toUpperCase() + ': ' + st.exp + ' UV / ' + st.conv + ' Conv';
+        }).join('  |  ');
+      }
+
+      function buildSwitchRow(opts) {
+        var rowEl = document.createElement('div');
+        rowEl.className = 'sw-row kind-' + opts.kind + (opts.enabled ? ' is-on' : '');
+        rowEl.setAttribute('data-route-key', opts.routeKey);
+
+        var left = document.createElement('div');
+        left.className = 'sw-left';
+
+        var urlLine = document.createElement('div');
+        urlLine.className = 'sw-url-line';
+        urlLine.innerHTML =
+          '<span class="sw-dot"></span>' +
+          '<a class="sw-link" href="' + esc(opts.href) + '" target="_blank" rel="noopener noreferrer">' +
+            esc(opts.displayUrl) +
+          '</a>';
+
+        var badges = document.createElement('div');
+        badges.className = 'sw-badges';
+        var bHtml =
+          '<span class="r-pill ' + esc(opts.kind) + '">' + esc(opts.typeTag) + '</span>' +
+          '<span class="r-pill ' + (opts.crawlAllowed ? 'crawl-ok' : 'crawl-no') + '">' +
+            esc(opts.crawlAllowed ? (zh ? '🌐 允许抓取' : '🌐 Indexable') : (zh ? '🔒 禁爬虫' : '🔒 No-Crawl')) +
+          '</span>';
+        if (opts.label) {
+          bHtml += '<span class="r-pill">' + esc(opts.label) + '</span>';
+        }
+        if (opts.origin) {
+          bHtml += '<span class="r-pill orig" title="' + esc(opts.origin) + '">↗ ' + esc(opts.origin.replace(/^https?:\\/\\//, '')) + '</span>';
+        }
+        badges.innerHTML = bHtml;
+
+        left.appendChild(urlLine);
+        left.appendChild(badges);
+
+        var right = document.createElement('div');
+        right.className = 'sw-right';
+
+        if (opts.onEditMeta) {
+          var editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'mini-act';
+          editBtn.title = zh ? '配置源站与备注' : 'Edit origin & label';
+          editBtn.textContent = '✎';
+          editBtn.addEventListener('click', opts.onEditMeta);
+          right.appendChild(editBtn);
+        }
+
+        if (opts.onRemove) {
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'mini-act del';
+          delBtn.title = zh ? '删除该目录' : 'Remove directory';
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', opts.onRemove);
+          right.appendChild(delBtn);
+        }
+
+        var sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'sw-btn';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', opts.enabled ? 'true' : 'false');
+        sw.setAttribute('aria-label', opts.displayUrl);
+        sw.innerHTML = '<span class="sw-thumb"></span>';
+        sw.addEventListener('click', opts.onToggle);
+        right.appendChild(sw);
+
+        rowEl.appendChild(left);
+        rowEl.appendChild(right);
+        return rowEl;
+      }
+
       function renderGrid() {
-        var q = document.getElementById('qInput').value.trim().toLowerCase();
-        var mountedCnt = rows.filter(function(r) { return r.is_mounted; }).length;
-        document.getElementById('kvTotal').textContent = rows.length + ' (' + mountedCnt + ')';
-        document.getElementById('kvMaint').textContent = rows.filter(function(r) { return r.mode === 'maintenance' || r.mode === 'brand'; }).length;
-        document.getElementById('kvAb').textContent = rows.filter(function(r) { return r.mode === 'ab_live' || r.mode === 'canary' || r.ab_enabled; }).length;
-        document.getElementById('kvLive').textContent = rows.filter(function(r) { return r.mode === 'live'; }).length;
+        var inBuRows = rows.filter(function(r) { return matchesCurrentFilters(r, true); });
+        document.getElementById('kvTotal').textContent = inBuRows.length;
+        document.getElementById('kvRootOn').textContent = inBuRows.filter(isRootOn).length;
+        document.getElementById('kvTestOn').textContent = inBuRows.filter(hasAnyTestOn).length;
+        document.getElementById('kvProdDir').textContent = inBuRows.filter(function(r) { return ensureRS(r).prod_dirs.length > 0; }).length;
 
         var isMasterConsole = !focusDom || focusDom === 'shinemight.com';
         var list = rows.slice().sort(function(a, b) {
@@ -1571,131 +3068,141 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
             if (a.domain === focusDom) return -1;
             if (b.domain === focusDom) return 1;
           }
+          if (a.is_mounted !== b.is_mounted) return a.is_mounted ? -1 : 1;
           var pa = DOMAIN_PRIORITY[a.domain] != null ? DOMAIN_PRIORITY[a.domain] : (a.is_mounted ? 80 : 90);
           var pb = DOMAIN_PRIORITY[b.domain] != null ? DOMAIN_PRIORITY[b.domain] : (b.is_mounted ? 80 : 90);
           if (pa !== pb) return pa - pb;
-          if (a.is_mounted !== b.is_mounted) return a.is_mounted ? -1 : 1;
           return a.domain.localeCompare(b.domain);
         }).filter(function(r) {
-          if (curBu === 'CURRENT' && r.domain !== focusDom) return false;
-          if (curBu !== 'ALL' && curBu !== 'CURRENT' && r.bu_code !== curBu) return false;
-          if (q) {
-            var dText = getProjectDesc(r);
-            var hay = (r.domain + ' ' + dText + ' ' + (r.tagline_zh || '') + ' ' + (r.tagline_en || '') + ' ' + (r.brand_name_zh || '') + ' ' + (r.brand_name_en || '') + ' ' + (r.bu_code || '')).toLowerCase();
-            if (hay.indexOf(q) === -1) return false;
-          }
-          return true;
+          return matchesCurrentFilters(r, false);
         });
 
         var grid = document.getElementById('gridEl');
         grid.innerHTML = '';
 
-        var modeDefs = [
-          { k: 'maintenance', zh: '维护锁闭', en: 'Maint' },
-          { k: 'brand', zh: '形象页', en: 'Brand' },
-          { k: 'canary', zh: '灰度', en: 'Canary' },
-          { k: 'ab_live', zh: 'ABC赛马', en: 'AB Live' },
-          { k: 'live', zh: '全量开放', en: 'Live' }
-        ];
+        if (list.length === 0) {
+          grid.innerHTML = '<div class="empty-state">' + esc(zh ? '当前筛选条件下没有匹配的站点或目录' : 'No matching domains or routes') + '</div>';
+          return;
+        }
 
-        list.forEach(function(r) {
-          var card = document.createElement('div');
+        function buildDomainRowCard(r) {
+          var rs = ensureRS(r);
+          var rootOn = isRootOn(r);
+          var testOnCnt = (rs.test_root.enabled ? 1 : 0) + rs.test_dirs.filter(function(d) { return d.enabled; }).length;
+          var prodOnCnt = rs.prod_dirs.filter(function(d) { return d.enabled; }).length;
           var isFoc = focusDom && r.domain === focusDom;
-          card.className = 'card' + (isFoc && !isMasterConsole ? ' focus-dom' : '');
-          var vars = Array.isArray(r.variants) ? r.variants : [];
-          var wSummary = vars.map(function(v) { return v.key.toUpperCase() + ':' + v.weight + '%'; }).join(' / ');
-          var descText = getProjectDesc(r);
-          var tagLabel = isFoc
-            ? (isMasterConsole ? (zh ? '主控域' : 'Master') : (zh ? '当前主域' : 'Current'))
-            : (r.is_mounted ? (zh ? '已挂载' : 'Mounted') : (zh ? '储备' : 'Reserved'));
+          var rowCard = document.createElement('section');
+          rowCard.className = 'dom-row-card' + (rootOn ? ' is-root-on' : '') + (isFoc && !isMasterConsole ? ' focus-dom' : '');
+          rowCard.setAttribute('data-domain', r.domain);
 
-          var mHtml = modeDefs.map(function(m) {
-            var act = r.mode === m.k ? (' act-' + m.k) : '';
-            return '<button type="button" class="m-btn' + act + '" data-mode="' + m.k + '">' + (zh ? m.zh : m.en) + '</button>';
-          }).join('');
-
-          card.innerHTML =
-            '<div class="c-head">' +
-              '<div class="c-head-main">' +
-                '<div class="dom">' + esc(r.domain) + '</div>' +
-                '<div class="desc">' + esc(descText) + '</div>' +
-                '<div class="brand">' + esc((zh ? r.brand_name_zh : r.brand_name_en) + ' · ' + r.bu_code + ' · ' + wSummary) + '</div>' +
-              '</div>' +
-              '<span class="tag' + (isFoc ? ' focus' : '') + '">' + esc(tagLabel) + '</span>' +
-            '</div>' +
-            '<div class="modes">' + mHtml + '</div>' +
-            '<div class="test-links">' +
-              '<button type="button" class="t-pill" data-prv="">/test</button>' +
-              '<button type="button" class="t-pill" data-prv="a">/test/a</button>' +
-              '<button type="button" class="t-pill" data-prv="b">/test/b</button>' +
-              '<button type="button" class="t-pill" data-prv="c">/test/c</button>' +
-              '<a class="t-pill" href="' + hostUrl(r.domain, '/test/admin') + '" target="_blank" rel="noopener">/test/admin</a>' +
-            '</div>' +
-            '<div class="c-actions">' +
-              '<button type="button" class="btn emerald prv-main-btn">' + (zh ? '免开闸直接预览' : 'Instant Preview') + '</button>' +
-              '<button type="button" class="btn ab-cfg-btn">' + (zh ? 'A/B/C 配比与实验' : 'A/B/C Config') + '</button>' +
-            '</div>';
-
-          card.querySelectorAll('[data-mode]').forEach(function(b) {
-            b.addEventListener('click', function() {
-              var nextMode = b.getAttribute('data-mode');
-              var prevMode = r.mode;
-              r.mode = nextMode;
-              renderGrid();
-              api({ action: 'update_one', domain: r.domain, mode: nextMode }).then(function(res) {
-                if (res && res.ok) {
-                  toast(zh ? ('已切换 ' + r.domain + ' -> ' + nextMode) : ('Updated ' + r.domain));
-                } else {
-                  r.mode = prevMode;
-                  renderGrid();
-                  toast(zh ? '同步失败，已自动回滚' : 'Sync failed, rolled back');
-                }
-              });
-            });
-          });
-
-          function openSignedVariant(vKey) {
-            api({ action: 'sign_preview', domain: r.domain, variant: vKey || '' }).then(function(res) {
-              if (res && res.ok && res.url) window.open(res.url, '_blank', 'noopener');
-            });
+          var brandTitle = (zh ? r.brand_name_zh : r.brand_name_en) || r.domain;
+          var sk = getDomainSeries(r);
+          var sPair = SERIES_LABEL[sk] || BU_LABEL[r.bu_code] || [r.bu_code || '', r.bu_code || ''];
+          var pillsHtml = '<span class="dg-tag">' + esc(zh ? sPair[0] : sPair[1]) + '</span>';
+          if (r.mode === 'brand') {
+            pillsHtml += '<span class="dg-tag">' + esc(zh ? '形象页' : 'Brand') + '</span>';
+          }
+          if (testOnCnt > 0) {
+            pillsHtml += '<span class="dg-tag test-cnt">' + esc(zh ? ('测试 ' + testOnCnt + '开') : ('Test ' + testOnCnt)) + '</span>';
+          }
+          if (prodOnCnt > 0) {
+            pillsHtml += '<span class="dg-tag on-cnt">' + esc(zh ? ('正式 ' + prodOnCnt + '开') : ('Prod ' + prodOnCnt)) + '</span>';
+          }
+          if (r.ab_enabled || Number(r.canary_percent) > 0) {
+            pillsHtml += '<span class="dg-tag ab-cnt">A/B/C</span>';
           }
 
-          card.querySelector('.prv-main-btn').addEventListener('click', function() { openSignedVariant(''); });
-          card.querySelectorAll('[data-prv]').forEach(function(p) {
-            p.addEventListener('click', function() { openSignedVariant(p.getAttribute('data-prv')); });
+          var left = document.createElement('div');
+          left.className = 'dom-main-left';
+          left.innerHTML =
+            '<div class="dom-top-line">' +
+              '<span class="dom-dot"></span>' +
+              '<span class="dg-brand">' + esc(brandTitle) + '</span>' +
+              '<a class="dom-link-inline" href="' + esc(hostUrl(r.domain, '/')) + '" target="_blank" rel="noopener noreferrer">' + esc(r.domain) + '</a>' +
+              pillsHtml +
+            '</div>' +
+            '<div class="dg-desc">' + esc(getProjectDesc(r)) + '</div>';
+
+          var right = document.createElement('div');
+          right.className = 'dom-main-right';
+
+          var popBtn = document.createElement('button');
+          popBtn.type = 'button';
+          popBtn.className = 'btn-menu-pop' + (testOnCnt > 0 || prodOnCnt > 0 || r.ab_enabled ? ' has-active' : '');
+          popBtn.textContent = zh ? '测试·ABC ▾' : 'Test·ABC ▾';
+          popBtn.addEventListener('click', function() { openDomainPopover(r, 'dirs'); });
+
+          var sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'sw-btn';
+          sw.setAttribute('role', 'switch');
+          sw.setAttribute('aria-checked', rootOn ? 'true' : 'false');
+          sw.setAttribute('aria-label', r.domain);
+          sw.innerHTML = '<span class="sw-thumb"></span>';
+          sw.addEventListener('click', function() {
+            var prevMode = r.mode;
+            var nextOn = !isRootOn(r);
+            mutateRouteOptimistic(
+              r,
+              function() { r.mode = nextOn ? 'live' : 'maintenance'; },
+              function() { r.mode = prevMode; },
+              { op: 'toggle_root', enabled: nextOn },
+              r.domain + (nextOn ? (zh ? ' 主域名已开启' : ' Primary ON') : (zh ? ' 主域名已关闭维护' : ' Primary OFF'))
+            );
           });
 
-          card.querySelector('.ab-cfg-btn').addEventListener('click', function() {
-            document.getElementById('abSheetTitle').textContent = 'A/B/C · ' + r.domain;
-            document.getElementById('abDom').value = r.domain;
-            document.getElementById('abEnabledSel').value = r.ab_enabled ? 'true' : 'false';
-            document.getElementById('canaryPct').value = r.canary_percent || 0;
-            var va = vars[0] || { weight: 100, origin: '' };
-            var vb = vars[1] || { weight: 0, origin: '' };
-            var vc = vars[2] || { weight: 0, origin: '' };
-            document.getElementById('wA').value = va.weight;
-            document.getElementById('wB').value = vb.weight;
-            document.getElementById('wC').value = vc.weight;
-            document.getElementById('oA').value = va.origin || '';
-            document.getElementById('oB').value = vb.origin || '';
-            document.getElementById('oC').value = vc.origin || '';
-            var mStat = metricsMap[r.domain] || {};
-            document.getElementById('abMetricsBox').textContent = ['a','b','c'].map(function(k) {
-              var st = mStat[k] || { exp: 0, conv: 0 };
-              return k.toUpperCase() + ': ' + st.exp + ' UV / ' + st.conv + ' Conv';
-            }).join('  |  ');
-            document.getElementById('abSheet').classList.add('open');
-          });
+          right.appendChild(popBtn);
+          right.appendChild(sw);
+          rowCard.appendChild(left);
+          rowCard.appendChild(right);
+          return rowCard;
+        }
 
-          grid.appendChild(card);
+        var visibleList = list.filter(function(r) {
+          if (!compactOff) return true;
+          var rs = ensureRS(r);
+          var rootOn = isRootOn(r);
+          var testOnCnt = (rs.test_root.enabled ? 1 : 0) + rs.test_dirs.filter(function(d) { return d.enabled; }).length;
+          var prodOnCnt = rs.prod_dirs.filter(function(d) { return d.enabled; }).length;
+          return rootOn || testOnCnt > 0 || prodOnCnt > 0;
         });
+
+        if (curBu === 'ALL') {
+          var groups = {};
+          visibleList.forEach(function(r) {
+            var sk = getDomainSeries(r);
+            if (!groups[sk]) groups[sk] = [];
+            groups[sk].push(r);
+          });
+          BU_DEFS.forEach(function(def) {
+            if (def.k === 'ALL' || def.k === 'CURRENT') return;
+            var grpRows = groups[def.k] || [];
+            if (!grpRows.length) return;
+            var hdr = document.createElement('div');
+            hdr.className = 'series-section-hdr';
+            hdr.innerHTML = '<span>' + esc(zh ? def.zh : def.en) + '</span><span class="series-section-cnt">' + grpRows.length + '</span>';
+            grid.appendChild(hdr);
+            grpRows.forEach(function(r) {
+              grid.appendChild(buildDomainRowCard(r));
+            });
+          });
+        } else {
+          visibleList.forEach(function(r) {
+            grid.appendChild(buildDomainRowCard(r));
+          });
+        }
+
+        if (grid.children.length === 0) {
+          grid.innerHTML = '<div class="empty-state">' + esc(zh ? '当前没有已开启的开关（点右上「显示全部」查看全部目录）' : 'No active switches right now') + '</div>';
+        }
       }
 
       function loadAll() {
         api({ action: 'list' }).then(function(res) {
           if (res && res.ok) {
-            rows = res.domains || [];
+            rows = (res.domains || []).map(function(item) { ensureRS(item); return item; });
             metricsMap = res.metrics || {};
+            renderStatic();
             renderGrid();
           }
         });
@@ -1710,9 +3217,9 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
             var item = document.createElement('div');
             item.className = 'pass-item';
             item.innerHTML =
-              '<div style="font-size:12px;">' +
-                '<div style="color:#FFF;font-weight:600;">' + p.code_hint + ' · ' + p.domain + ' [' + (p.allowed_variants || []).join(',') + ']</div>' +
-                '<div style="color:#A1A1AA;">' + (p.label || '-') + ' · ' + p.used_count + '/' + p.max_uses + (p.revoked ? ' (REVOKED)' : '') + '</div>' +
+              '<div style="font-size:12px;min-width:0;">' +
+                '<div style="color:#FFF;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(p.code_hint) + ' · ' + esc(p.domain) + ' [' + esc((p.allowed_variants || []).join(',')) + ']</div>' +
+                '<div style="color:#A1A1AA;">' + esc(p.label || '-') + ' · ' + esc(p.used_count) + '/' + esc(p.max_uses) + (p.revoked ? ' (REVOKED)' : '') + '</div>' +
               '</div>' +
               (p.revoked ? '' : '<button type="button" class="btn rose" style="padding:4px 10px;font-size:11px;">' + (zh ? '吊销' : 'Revoke') + '</button>');
             var rBtn = item.querySelector('button');
@@ -1726,20 +3233,245 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
         });
       }
 
-      document.getElementById('langBtn').addEventListener('click', function() { zh = !zh; renderStatic(); renderGrid(); });
-      document.getElementById('qInput').addEventListener('input', renderGrid);
+      function fmtAuditAction(act) {
+        var map = {
+          toggle_root: zh ? '主域名开关' : 'Primary Switch',
+          toggle_test_root: zh ? '测试入口 /test' : 'Test Root /test',
+          toggle_dir: zh ? '独立目录开关' : 'Dir Switch',
+          add_dir: zh ? '新增字母目录' : 'Add Dir',
+          remove_dir: zh ? '删除字母目录' : 'Remove Dir',
+          set_dir_meta: zh ? '目录源站设置' : 'Update Origin',
+          close_all_test: zh ? '一键关测试' : 'Close All Tests',
+          update_one: zh ? '站点高级设置' : 'Site Settings',
+          propose_winner: zh ? '提交胜出提案' : 'Propose Winner',
+          promote_winner: zh ? '全量发布方案' : 'Promote Winner',
+          token_denied: zh ? '令牌越权拦截' : 'Token Denied',
+          update_batch: zh ? '批量开关变更' : 'Batch Update',
+          create_pass: zh ? '生成体验码' : 'Create Pass',
+          revoke_pass: zh ? '吊销体验码' : 'Revoke Pass',
+          change_password: zh ? '修改管理密码' : 'Change Password'
+        };
+        return map[act] || (zh ? '开关操作' : 'Operation');
+      }
 
-      document.getElementById('abCancelBtn').addEventListener('click', function() {
-        document.getElementById('abSheet').classList.remove('open');
+      function fmtAuditDetail(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return '-';
+        if (!zh) return s;
+        var m;
+        if (s === 'ON (live)') return '主域名已开启（公开上线）';
+        if (s === 'OFF (maintenance)') return '主域名已关闭（维护拦截）';
+        if (s === 'settings updated') return '高级流量配置已更新';
+        if (s === 'master password rotated') return '后台管理主密码已更新';
+        if ((m = s.match(/^closed (\\d+) test switch\\(es\\)$/i))) return '一键关闭 ' + m[1] + ' 个测试开关';
+        if ((m = s.match(/^add (\\S+) \\((ON|OFF)\\)$/i))) return '新增目录 ' + m[1] + (m[2].toUpperCase() === 'ON' ? '（开启）' : '（关闭）');
+        if ((m = s.match(/^remove (\\S+)$/i))) return '删除目录 ' + m[1];
+        if ((m = s.match(/^(\\S+) -> (ON|OFF)$/i))) return m[1] + (m[2].toUpperCase() === 'ON' ? ' 已开启' : ' 已关闭');
+        if ((m = s.match(/^(\\S+) origin=(.+)$/i))) return m[1] + ' 源站：' + (m[2] === '(default)' ? '默认主站' : m[2]);
+        if ((m = s.match(/^mode=(\\S+)$/i))) return '站点模式切换为 ' + m[1];
+        if ((m = s.match(/^winner=([A-Z])$/i))) return '全量发布胜出方案 ' + m[1];
+        if ((m = s.match(/^(\\d+) domains -> (\\S+)$/i))) return '批量更新 ' + m[1] + ' 个站点为 ' + m[2];
+        return s;
+      }
+
+      function fmtAuditTime(iso) {
+        if (!iso) return '-';
+        try {
+          var d = new Date(iso);
+          if (isNaN(d.getTime())) return String(iso);
+          function pad(n) { return n < 10 ? ('0' + n) : String(n); }
+          return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+            ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+        } catch (e) {
+          return String(iso);
+        }
+      }
+
+      function loadAuditLogs() {
+        var box = document.getElementById('auditListBox');
+        var qDom = (document.getElementById('auditFilterInput').value || '').trim().toLowerCase();
+        box.innerHTML = '<div style="text-align:center;padding:18px;color:#A1A1AA;font-size:12.5px;">' + esc(zh ? '正在加载操作审计日志...' : 'Loading audit logs...') + '</div>';
+        api({ action: 'list_audit_logs', domain: qDom, limit: 80 }).then(function(res) {
+          box.innerHTML = '';
+          if (!res || !res.ok || !Array.isArray(res.logs)) {
+            box.innerHTML = '<div style="text-align:center;padding:18px;color:#FDA4AF;font-size:12.5px;">' + esc(zh ? '日志加载失败，请重试' : 'Failed to load logs') + '</div>';
+            return;
+          }
+          if (res.logs.length === 0) {
+            box.innerHTML = '<div style="text-align:center;padding:18px;color:#A1A1AA;font-size:12.5px;">' + esc(zh ? '暂无匹配的开关操作记录' : 'No audit records found') + '</div>';
+            return;
+          }
+          res.logs.forEach(function(lg) {
+            var item = document.createElement('div');
+            item.className = 'audit-item';
+            var actorType = String(lg.actor_type || 'human');
+            var actorId = String(lg.actor_id || 'master_admin');
+            var actorLabel = actorType === 'service_token'
+              ? ((zh ? '令牌 ' : 'Token ') + actorId)
+              : actorType === 'system'
+                ? ((zh ? '系统 ' : 'System ') + actorId)
+                : ((zh ? '人工 ' : 'Human ') + actorId);
+            item.innerHTML =
+              '<div class="audit-top">' +
+                '<span class="audit-dom">' + esc(lg.domain || '*') + '</span>' +
+                '<span class="audit-act">' + esc(fmtAuditAction(lg.action)) + '</span>' +
+              '</div>' +
+              '<div class="audit-detail">' + esc(fmtAuditDetail(lg.detail)) + '</div>' +
+              '<div class="audit-time">' + esc(fmtAuditTime(lg.created_at)) + ' · ' + esc(actorLabel) + (lg.actor_ip_hash ? (' · #' + esc(String(lg.actor_ip_hash).slice(0, 8))) : '') + '</div>';
+            box.appendChild(item);
+          });
+        }).catch(function() {
+          box.innerHTML = '<div style="text-align:center;padding:18px;color:#FDA4AF;font-size:12.5px;">' + esc(zh ? '网络异常，请稍后刷新' : 'Network error') + '</div>';
+        });
+      }
+
+      function openMore() {
+        loadPasses();
+        document.getElementById('moreSheet').classList.add('open');
+      }
+
+      function openAuditSheet() {
+        document.getElementById('moreSheet').classList.remove('open');
+        document.getElementById('auditSheet').classList.add('open');
+        loadAuditLogs();
+      }
+
+      // iOS Tap-to-Top on header title/blank area
+      document.getElementById('tapToTopArea').addEventListener('click', function() {
+        if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      document.getElementById('langBtn').addEventListener('click', function() { zh = !zh; renderStatic(); renderGrid(); });
+      document.getElementById('moreLangBtn').addEventListener('click', function() { zh = !zh; renderStatic(); renderGrid(); });
+      document.getElementById('qInput').addEventListener('input', renderGrid);
+      document.getElementById('toggleCompactBtn').addEventListener('click', function() {
+        compactOff = !compactOff;
+        renderStatic();
+        renderGrid();
+      });
+
+      document.querySelectorAll('[data-sfilter]').forEach(function(kEl) {
+        kEl.addEventListener('click', function() {
+          var f = kEl.getAttribute('data-sfilter');
+          curStatusFilter = (curStatusFilter === f && f !== 'ALL') ? 'ALL' : f;
+          renderStatic();
+          renderGrid();
+        });
+      });
+
+      // Add Directory Sheet events
+      document.getElementById('addEnabledSwitch').addEventListener('click', function() {
+        var cur = this.getAttribute('aria-checked') === 'true';
+        this.setAttribute('aria-checked', cur ? 'false' : 'true');
+      });
+      document.getElementById('addDirCancelBtn').addEventListener('click', function() {
+        document.getElementById('addDirSheet').classList.remove('open');
+      });
+      document.getElementById('addDirSheet').addEventListener('click', function(e) {
+        if (e.target && e.target.id === 'addDirSheet') document.getElementById('addDirSheet').classList.remove('open');
+      });
+      document.getElementById('quickAddNextBtn').addEventListener('click', function() {
+        var dom = document.getElementById('addDirDom').value;
+        var scope = document.getElementById('addDirScope').value;
+        var r = rows.find(function(x) { return x.domain === dom; });
+        if (!r) return;
+        var rs = ensureRS(r);
+        var nextK = nextFreeLetter(scope === 'test' ? rs.test_dirs : rs.prod_dirs);
+        if (!nextK) return;
+        var en = document.getElementById('addEnabledSwitch').getAttribute('aria-checked') === 'true';
+        var orig = document.getElementById('addDirOrigin').value.trim();
+        var lbl = document.getElementById('addDirLabel').value.trim();
+        document.getElementById('addDirSheet').classList.remove('open');
+        commitAddDir(r, scope, nextK, en, orig, lbl);
+      });
+      document.getElementById('addDirForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var dom = document.getElementById('addDirDom').value;
+        var scope = document.getElementById('addDirScope').value;
+        var key = document.getElementById('addDirKey').value;
+        var r = rows.find(function(x) { return x.domain === dom; });
+        if (!r || !key) return;
+        var en = document.getElementById('addEnabledSwitch').getAttribute('aria-checked') === 'true';
+        var orig = document.getElementById('addDirOrigin').value.trim();
+        var lbl = document.getElementById('addDirLabel').value.trim();
+        document.getElementById('addDirSheet').classList.remove('open');
+        commitAddDir(r, scope, key, en, orig, lbl);
+      });
+
+      // Edit Directory Origin/Label Sheet events
+      document.getElementById('metaCancelBtn').addEventListener('click', function() {
+        document.getElementById('dirMetaSheet').classList.remove('open');
+      });
+      document.getElementById('dirMetaSheet').addEventListener('click', function(e) {
+        if (e.target && e.target.id === 'dirMetaSheet') document.getElementById('dirMetaSheet').classList.remove('open');
+      });
+      document.getElementById('dirMetaForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var dom = document.getElementById('metaDom').value;
+        var scope = document.getElementById('metaScope').value;
+        var key = document.getElementById('metaKey').value;
+        var nextOrig = document.getElementById('metaOriginInput').value.trim();
+        var nextLbl = document.getElementById('metaLabelInput').value.trim();
+        var r = rows.find(function(x) { return x.domain === dom; });
+        if (!r) return;
+        var rs = ensureRS(r);
+        document.getElementById('dirMetaSheet').classList.remove('open');
+        if (scope === 'test_root') {
+          var prevOrig = rs.test_root.origin;
+          mutateRouteOptimistic(
+            r,
+            function() { rs.test_root.origin = nextOrig; },
+            function() { rs.test_root.origin = prevOrig; },
+            { op: 'set_dir_meta', scope: 'test_root', origin: nextOrig },
+            zh ? '已更新测试入口源站' : 'Updated test root origin'
+          );
+        } else {
+          var list = scope === 'test' ? rs.test_dirs : rs.prod_dirs;
+          var item = list.find(function(d) { return d.key === key; });
+          if (!item) return;
+          var prevO = item.origin, prevL = item.label;
+          mutateRouteOptimistic(
+            r,
+            function() { item.origin = nextOrig; item.label = nextLbl; },
+            function() { item.origin = prevO; item.label = prevL; },
+            { op: 'set_dir_meta', scope: scope, key: key, origin: nextOrig, label: nextLbl },
+            zh ? '目录配置已同步' : 'Directory updated'
+          );
+        }
+      });
+
+      // Domain Floating Popover & A/B Form events
+      document.getElementById('popCloseBtn').addEventListener('click', closeDomainPopover);
+      document.getElementById('domainPopoverMask').addEventListener('click', function(e) {
+        if (e.target && e.target.id === 'domainPopoverMask') closeDomainPopover();
+      });
+      document.getElementById('popTabDirs').addEventListener('click', function() {
+        curPopoverTab = 'dirs';
+        renderDomainPopover();
+      });
+      document.getElementById('popTabAb').addEventListener('click', function() {
+        curPopoverTab = 'ab';
+        renderDomainPopover();
       });
       document.getElementById('abForm').addEventListener('submit', function(e) {
         e.preventDefault();
         var dom = document.getElementById('abDom').value;
-        var variants = [
-          { key: 'a', label_zh: '方案 A (基准)', label_en: 'Variant A (Control)', weight: Number(document.getElementById('wA').value) || 0, origin: document.getElementById('oA').value.trim() },
-          { key: 'b', label_zh: '方案 B', label_en: 'Variant B', weight: Number(document.getElementById('wB').value) || 0, origin: document.getElementById('oB').value.trim() },
-          { key: 'c', label_zh: '方案 C', label_en: 'Variant C', weight: Number(document.getElementById('wC').value) || 0, origin: document.getElementById('oC').value.trim() }
-        ];
+        var r = rows.find(function(x) { return x.domain === dom; });
+        var curVars = (r && Array.isArray(r.variants)) ? r.variants : [];
+        var vKeys = ['a', 'b', 'c', 'd', 'e', 'f'];
+        var vIds = ['wA', 'wB', 'wC', 'wD', 'wE', 'wF'];
+        var variants = vKeys.map(function(k, idx) {
+          var prev = curVars.find(function(x) { return x && String(x.key || '').toLowerCase() === k; });
+          var up = k.toUpperCase();
+          var el = document.getElementById(vIds[idx]);
+          return {
+            key: k,
+            label_zh: (prev && prev.label_zh) || (idx === 0 ? '方案 A (基准)' : ('方案 ' + up)),
+            label_en: (prev && prev.label_en) || (idx === 0 ? 'Variant A (Control)' : ('Variant ' + up)),
+            weight: el ? (Number(el.value) || 0) : (prev ? (Number(prev.weight) || 0) : 0),
+            origin: (prev && prev.origin) || ''
+          };
+        });
         api({
           action: 'update_one',
           domain: dom,
@@ -1748,35 +3480,59 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
           variants: variants
         }).then(function(res) {
           if (res && res.ok) {
-            document.getElementById('abSheet').classList.remove('open');
-            toast(zh ? 'A/B/C 配置已同步至全球边缘' : 'A/B/C synced to Edge');
+            toast(zh ? 'A/B/C 设置已同步' : 'A/B/C settings saved');
             loadAll();
+          } else {
+            toast(zh ? '保存失败' : 'Save failed', true);
           }
         });
       });
 
-      document.querySelectorAll('[data-win]').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-          var dom = document.getElementById('abDom').value;
-          var win = btn.getAttribute('data-win');
-          api({ action: 'promote_winner', domain: dom, winner: win, goLive: true }).then(function(res) {
-            if (res && res.ok) {
-              document.getElementById('abSheet').classList.remove('open');
-              toast(zh ? ('已晋升方案 ' + win.toUpperCase() + ' 为全量正式版') : ('Promoted ' + win.toUpperCase()));
-              loadAll();
-            }
-          });
-        });
-      });
-
-      function openMore() {
-        loadPasses();
-        document.getElementById('moreSheet').classList.add('open');
-      }
+      // More Sheet events
       document.getElementById('moreMenuBtn').addEventListener('click', openMore);
-      document.getElementById('newPassBtn').addEventListener('click', openMore);
+      var embedMoreBtn = document.getElementById('embedMoreBtn');
+      if (embedMoreBtn) embedMoreBtn.addEventListener('click', openMore);
+      document.getElementById('openAuditBtn').addEventListener('click', openAuditSheet);
+      document.getElementById('closeAuditBtn').addEventListener('click', function() {
+        document.getElementById('auditSheet').classList.remove('open');
+      });
+      document.getElementById('auditSheet').addEventListener('click', function(e) {
+        if (e.target && e.target.id === 'auditSheet') document.getElementById('auditSheet').classList.remove('open');
+      });
+      document.getElementById('auditRefreshBtn').addEventListener('click', loadAuditLogs);
+      var auditFilterTimer = null;
+      document.getElementById('auditFilterInput').addEventListener('input', function() {
+        if (auditFilterTimer) clearTimeout(auditFilterTimer);
+        auditFilterTimer = setTimeout(loadAuditLogs, 260);
+      });
       document.getElementById('closeMoreBtn').addEventListener('click', function() {
         document.getElementById('moreSheet').classList.remove('open');
+      });
+      document.getElementById('moreSheet').addEventListener('click', function(e) {
+        if (e.target && e.target.id === 'moreSheet') document.getElementById('moreSheet').classList.remove('open');
+      });
+
+      document.getElementById('changePwdForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var p1 = document.getElementById('newPwd1').value.trim();
+        var p2 = document.getElementById('newPwd2').value.trim();
+        if (p1.length < 8) {
+          toast(zh ? '新密码至少需要 8 位字符' : 'Password must be at least 8 chars', true);
+          return;
+        }
+        if (p1 !== p2) {
+          toast(zh ? '两次输入的新密码不一致' : 'Passwords do not match', true);
+          return;
+        }
+        api({ action: 'change_password', newKey: p1 }).then(function(res) {
+          if (res && res.ok) {
+            document.getElementById('newPwd1').value = '';
+            document.getElementById('newPwd2').value = '';
+            toast(zh ? '后台管理密码已更新生效' : 'Admin password updated');
+          } else {
+            toast(zh ? '密码修改失败，请重试' : 'Password update failed', true);
+          }
+        });
       });
 
       document.getElementById('createPassForm').addEventListener('submit', function(e) {
@@ -1793,20 +3549,33 @@ function renderAdminConsoleHtml(isZh, focusDomain) {
           if (res && res.ok) {
             document.getElementById('newPassResult').textContent = (zh ? '体验码: ' : 'Code: ') + res.code + '  |  ' + res.share_url;
             if (navigator.clipboard) navigator.clipboard.writeText(res.share_url).catch(function(){});
-            toast(zh ? '体验码已生成并复制分享链接' : 'Pass created & copied');
+            toast(zh ? '体验码已生成并复制链接' : 'Pass created & copied');
             loadPasses();
           }
         });
       });
 
       document.getElementById('batchMaintBtn').addEventListener('click', function() {
-        var bu = (curBu === 'ALL' || curBu === 'CURRENT') ? 'ALL' : curBu;
-        api({ action: 'update_batch', bu_code: bu, mode: 'maintenance' }).then(function() { loadAll(); toast(zh ? '已批量切为维护锁闭' : 'Locked'); });
+        var targets = rows.filter(function(r) { return matchesCurrentFilters(r, false) && isRootOn(r); }).map(function(r) { return r.domain; });
+        if (targets.length === 0) {
+          toast(zh ? '当前筛选下没有已开启的主域名' : 'No live primary domains in filter');
+          return;
+        }
+        document.getElementById('moreSheet').classList.remove('open');
+        var tSet = new Set(targets);
+        rows.forEach(function(r) { if (tSet.has(r.domain)) r.mode = 'maintenance'; });
+        renderGrid();
+        api({ action: 'update_batch', domains: targets, mode: 'maintenance' }).then(function(res) {
+          if (res && res.ok) {
+            toast(zh ? ('已关闭 ' + targets.length + ' 个主域名开关') : ('Locked ' + targets.length + ' primary domains'));
+            loadAll();
+          } else {
+            loadAll();
+            toast(zh ? '批量操作失败，已刷新' : 'Batch failed', true);
+          }
+        });
       });
-      document.getElementById('batchLiveBtn').addEventListener('click', function() {
-        var bu = (curBu === 'ALL' || curBu === 'CURRENT') ? 'ALL' : curBu;
-        api({ action: 'update_batch', bu_code: bu, mode: 'live' }).then(function() { loadAll(); toast(zh ? '已批量切为全量开放' : 'Live'); });
-      });
+
       document.getElementById('logoutBtn').addEventListener('click', function() {
         api({ action: 'logout' }).then(function() { window.location.reload(); });
       });
@@ -1852,7 +3621,7 @@ sr.innerHTML='<style>'
 +'<div class="panel" id="p">'
 +'<div style="font-size:11px;color:#A1A1AA;display:flex;justify-content:space-between;"><span>'+C.d+'</span><span>'+(C.sb?'SANDBOX':'TEST · '+C.t)+'</span></div>'
 +'<div class="vrow">'
-+['a','b','c'].map(function(k){return C.av.indexOf(k)===-1?'':'<a class="vb'+(C.v===k?' act':'')+'" href="/test/'+k+'">'+k.toUpperCase()+'</a>';}).join('')
++['a','b','c','d','e','f'].map(function(k){return C.av.indexOf(k)===-1?'':'<a class="vb'+(C.v===k?' act':'')+'" href="/test/'+k+'">'+k.toUpperCase()+'</a>';}).join('')
 +'</div>'
 +'<div class="links"><a class="lk" href="/test">'+(C.zh?'测试台':'Portal')+'</a><a class="lk" href="/test/admin">'+(C.zh?'总控':'Admin')+'</a><a class="lk" href="/test/exit" style="color:#FDA4AF;">'+(C.zh?'退出':'Exit')+'</a></div>'
 +'</div>'
@@ -1913,12 +3682,11 @@ async function proxyAdminApiToMaster(request, domain) {
   }
 
   if (parsed.action === 'logout') {
+    const resHeaders = new Headers(headers);
+    appendMasterSessClearCookies(resHeaders, request);
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,
-      headers: {
-        ...headers,
-        'Set-Cookie': '__sm_master_sess=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
-      },
+      headers: resHeaders,
     });
   }
 
@@ -1945,14 +3713,12 @@ async function proxyAdminApiToMaster(request, domain) {
       const secret = process.env.STEALTH_PREVIEW_SECRET;
       const exp = Math.floor(Date.now() / 1000) + 7 * 86400;
       const sessToken = data.token || (secret ? `${exp}.${await hmacHex(secret, `master_admin|${exp}`)}` : '');
-      const prvToken = await signL1PreviewToken(domain, exp);
+      const domAttr = getMasterCookieDomainAttr(request);
       const resHeaders = new Headers(headers);
       if (sessToken) {
-        resHeaders.append('Set-Cookie', `__sm_master_sess=${sessToken}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`);
+        resHeaders.append('Set-Cookie', `__sm_master_sess=${sessToken}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax${domAttr}`);
       }
-      if (prvToken) {
-        resHeaders.append('Set-Cookie', `__sm_prv=${prvToken}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`);
-      }
+      resHeaders.append('Set-Cookie', `__sm_prv=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax${domAttr}`);
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: resHeaders });
     }
 
@@ -1982,7 +3748,7 @@ async function handleLocalTestApi(request, domain) {
     if (rpcRes && rpcRes.ok) {
       const expSec = Number(rpcRes.expires_epoch) || Math.floor(Date.now() / 1000) + 86400;
       const maxAge = Math.max(60, expSec - Math.floor(Date.now() / 1000));
-      const allowed = Array.isArray(rpcRes.allowed_variants) ? rpcRes.allowed_variants : ['a', 'b', 'c'];
+      const allowed = Array.isArray(rpcRes.allowed_variants) ? rpcRes.allowed_variants : ALLOWED_VARIANTS;
       const l2Tok = await signL2GuestToken(domain, rpcRes.pass_id, allowed, expSec);
       const resHeaders = new Headers(headers);
       resHeaders.append('Set-Cookie', `__sm_prv=${encodeURIComponent(l2Tok)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`);
@@ -2000,7 +3766,10 @@ async function handleLocalTestApi(request, domain) {
       try {
         const loginUp = await fetch('https://admin.shinemight.com/__stealth_api', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'ShineMight-EdgeAdminProxy/2.0',
+          },
           body: JSON.stringify({ action: 'login', key: code }),
           cache: 'no-store',
         });
@@ -2014,12 +3783,13 @@ async function handleLocalTestApi(request, domain) {
       const secret = process.env.STEALTH_PREVIEW_SECRET;
       const sessSig = secret ? await hmacHex(secret, `master_admin|${exp}`) : '';
       const prvTok = await signL1PreviewToken(domain, exp);
+      const domAttr = getMasterCookieDomainAttr(request);
       const resHeaders = new Headers(headers);
       if (sessSig) {
-        resHeaders.append('Set-Cookie', `__sm_master_sess=${exp}.${sessSig}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`);
+        resHeaders.append('Set-Cookie', `__sm_master_sess=${exp}.${sessSig}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax${domAttr}`);
       }
       if (prvTok) {
-        resHeaders.append('Set-Cookie', `__sm_prv=${prvTok}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`);
+        resHeaders.append('Set-Cookie', `__sm_prv=${prvTok}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax${domAttr}`);
       }
       return new Response(JSON.stringify({ ok: true, tier: 'L0', allowedVariants: ALLOWED_VARIANTS }), { status: 200, headers: resHeaders });
     }
@@ -2033,7 +3803,936 @@ async function handleLocalTestApi(request, domain) {
   return new Response(JSON.stringify({ ok: false, errorCode: 'PASS_INVALID' }), { status: 400, headers });
 }
 
-async function handleStandardStealthRequest(request, passThroughFn, masterAdminApiFn) {
+const SHIELD_POLICY_CACHE = { value: null, expiresAt: 0 };
+const SHIELD_RL_MAP = new Map();
+const SHIELD_NONCE_MAP = new Map();
+const FORBIDDEN_LEGACY_SEEDS = new Set([['sm', 'shield', 'seed'].join('-'), 'dev-secret', 'changeme']);
+const ATTACK_PATH_RE = /(?:^|\/)(?:\.env(?:\.|$)|\.git(?:\/|$)|wp-login\.php|wp-admin(?:\/|$)|phpmyadmin(?:\/|$)|xmlrpc\.php|\.ds_store|\.htaccess|etc\/passwd)/i;
+const SQLI_XSS_RE = /(?:<script\b|javascript:|union\s+all\s+select|information_schema|sleep\(\d+\)|benchmark\()/i;
+
+function getShieldClientIp(request) {
+  return (
+    (request.headers.get('cf-connecting-ip') || '').trim() ||
+    (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() ||
+    '0.0.0.0'
+  );
+}
+
+function getShieldKeys() {
+  const rawCur = String(process.env.SHIELD_SIGNING_SECRET || process.env.STEALTH_PREVIEW_SECRET || '').trim();
+  const rawPrev = String(process.env.SHIELD_SIGNING_SECRET_PREV || '').trim();
+  const kid = String(process.env.SHIELD_KEY_ID || 'k2612').trim() || 'k2612';
+  const current = rawCur && !FORBIDDEN_LEGACY_SEEDS.has(rawCur) ? rawCur : '';
+  const previous = rawPrev && !FORBIDDEN_LEGACY_SEEDS.has(rawPrev) ? rawPrev : '';
+  return { kid, current, previous };
+}
+
+async function hashShieldIp(ip, secret) {
+  if (!secret) return (await sha256Hex(`unconfigured|${ip}`)).slice(0, 16);
+  return (await hmacHex(secret, `ip|${ip}`)).slice(0, 16);
+}
+
+async function hashShieldHost(domain, secret) {
+  const h = normalizeHost(domain || '');
+  if (!secret) return (await sha256Hex(`host|${h}`)).slice(0, 12);
+  return (await hmacHex(secret, `host|${h}`)).slice(0, 12);
+}
+
+async function verifyShieldSreToken(request) {
+  const tok = String(request.headers.get('x-sm-sre-token') || '').trim();
+  if (!tok) return false;
+  const parts = tok.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v2') return false;
+  const ts = Number(parts[1]);
+  const sig = parts[2];
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > 300) return false;
+  const keys = getShieldKeys();
+  for (const sec of [keys.current, keys.previous].filter(Boolean)) {
+    const exp = (await hmacHex(sec, `sre|${parts[1]}`)).slice(0, 32);
+    if (timingSafeEq(sig, exp)) return true;
+  }
+  return false;
+}
+
+function consumeShieldNonceLocal(key, ttlSec) {
+  const now = Date.now();
+  for (const [k, exp] of SHIELD_NONCE_MAP) {
+    if (exp <= now) SHIELD_NONCE_MAP.delete(k);
+    if (SHIELD_NONCE_MAP.size < 3000) break;
+  }
+  const existing = SHIELD_NONCE_MAP.get(key);
+  if (existing && existing > now) return false;
+  if (SHIELD_NONCE_MAP.size >= 3000) {
+    const oldest = SHIELD_NONCE_MAP.keys().next().value;
+    if (oldest) SHIELD_NONCE_MAP.delete(oldest);
+  }
+  SHIELD_NONCE_MAP.set(key, now + Math.max(30, ttlSec) * 1000);
+  return true;
+}
+
+function classifyShieldScenario(pathname, method, domain) {
+  const m = String(method || 'GET').toUpperCase();
+  if (
+    STATIC_EXT_RE.test(pathname) ||
+    pathname.startsWith('/_next/static/') ||
+    pathname.startsWith('/_next/image') ||
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/icons/') ||
+    pathname === '/favicon.ico' ||
+    pathname === '/health' ||
+    pathname === '/_health' ||
+    pathname === '/__health' ||
+    pathname === '/api/health' ||
+    pathname === '/api/skill/manifest' ||
+    pathname.startsWith('/api/webhooks/') ||
+    pathname.startsWith('/api/webhook/') ||
+    pathname.startsWith('/webhook/')
+  ) {
+    return 'static';
+  }
+  if (/\/(?:api\/admin|admin\/)/.test(pathname) || pathname === '/__stealth_api') {
+    return 'admin_control';
+  }
+  if (
+    BU02_DOMAINS.has(domain) &&
+    m === 'POST' &&
+    /\/(?:v3\/order|v1\/mint|v1\/usdfirm\/(?:mint|burn)|v1\/swap|v1\/escrow|mint-redeem|psm-swap|governance|onramp|offramp|skill-charge|escrow-release|escrow-refund|bridge)/i.test(pathname)
+  ) {
+    return 'finance';
+  }
+  if (/\/(?:register|signup|login|signin|otp|verify|reset-password|portal-auth|commander\/auth|auth\/sign-?up|users\/sync|waitlist|v1\/qr\/create|v1\/oauth\/create)/i.test(pathname) && m === 'POST') {
+    return 'auth';
+  }
+  if (/\/(?:upload|uploads|ingest|media\/put|files\/create|covers\/upload|vault\/upload)/i.test(pathname) && m === 'POST') {
+    return 'upload_media';
+  }
+  if (/\/(?:live|rtc|ws\/live|stream)/i.test(pathname)) {
+    return 'live_rtc';
+  }
+  if (/\/(?:download|youtube\/formats|youtube\/stream|transcript|releases)/i.test(pathname) && (m === 'GET' || m === 'HEAD' || m === 'POST')) {
+    return 'download_tool';
+  }
+  if (/\/(?:ai|llm|vision|tts|narrate|synthesize|voice|translate|transcribe|chat|generate|chat-plan|enhance-prompt|r2-ai-studio|ai-music|ai-vision|tutor\/session)/i.test(pathname) && m === 'POST') {
+    return 'ai_compute';
+  }
+  if (/\/(?:checkout|orders\/lookup|orders|pay|incorporate|simulations|quotes|shipments|applications|enroll|franchise|leads|restock)/i.test(pathname) && m === 'POST') {
+    return 'commerce';
+  }
+  if (/\/(?:feed-comments|comments|dm|profile|contacts\/sync|feedback|complaints|dispute|share)/i.test(pathname) && m === 'POST') {
+    return 'ugc_social';
+  }
+  if (/\/(?:aiads\/events|v1\/imp|v1\/click|track-private|ultra\/uv)/i.test(pathname)) {
+    return 'ad_event';
+  }
+  return 'traffic';
+}
+
+function scenarioRiskTier(scenario) {
+  if (scenario === 'finance' || scenario === 'admin_control') return 'L3_FINANCE_ADMIN';
+  if (scenario === 'traffic' || scenario === 'static') return 'L1_PUBLIC';
+  return 'L2_AUTH_COMPUTE';
+}
+
+function defaultEdgeShieldPolicy() {
+  return {
+    tier: 0,
+    mode: 'normal',
+    capabilities: {
+      signup: 'open',
+      traffic: 'open',
+      upload: 'open',
+      live: 'open',
+      download: 'open',
+      ai: 'open',
+      turn_relay: 'open',
+    },
+    limits: {
+      signupPerIpMin: 5,
+      apiPerIpMin: 90,
+      uploadPerIpHour: 12,
+      liveCreatePerIpHour: 3,
+      liveMaxRooms: 20,
+      turnPerIpMin: 4,
+      downloadPerIpMin: 60,
+      aiPerIpMin: 10,
+    },
+    fallbacks: {
+      uploadLocalFirst: false,
+      audioForceFastTier: false,
+      liveAudioOnly: false,
+      turnStunOnly: false,
+      staticReadOnly: false,
+      requireTurnstileAll: false,
+    },
+  };
+}
+
+async function getEdgeShieldPolicy() {
+  const now = Date.now();
+  if (SHIELD_POLICY_CACHE.value && SHIELD_POLICY_CACHE.expiresAt > now) {
+    return SHIELD_POLICY_CACHE.value;
+  }
+  const fallback = defaultEdgeShieldPolicy();
+  const upUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const upTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!upUrl || !upTok) return fallback;
+  try {
+    const base = String(upUrl).replace(/\/+$/, '');
+    const res = await fetch(`${base}/get/${encodeURIComponent('sm:shield:policy')}`, {
+      headers: { Authorization: `Bearer ${upTok}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data?.result === 'string' && data.result.trim()) {
+        const p = JSON.parse(data.result);
+        const norm = {
+          tier: Number(p?.tier ?? 0),
+          mode: String(p?.mode || 'normal'),
+          capabilities: { ...fallback.capabilities, ...(p?.capabilities || {}) },
+          limits: { ...fallback.limits, ...(p?.limits || {}) },
+          fallbacks: { ...fallback.fallbacks, ...(p?.fallbacks || {}) },
+        };
+        SHIELD_POLICY_CACHE.value = norm;
+        SHIELD_POLICY_CACHE.expiresAt = now + 60000;
+        return norm;
+      }
+    }
+  } catch {}
+  return fallback;
+}
+
+function bumpEdgeRateLimit(key, limit, windowMs) {
+  const now = Date.now();
+  const cur = SHIELD_RL_MAP.get(key);
+  if (!cur || cur.resetAt <= now) {
+    if (SHIELD_RL_MAP.size >= 2000) {
+      const oldest = SHIELD_RL_MAP.keys().next().value;
+      if (oldest) SHIELD_RL_MAP.delete(oldest);
+    }
+    SHIELD_RL_MAP.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, count: 1, retryAfterSec: Math.ceil(windowMs / 1000) };
+  }
+  cur.count += 1;
+  return {
+    allowed: cur.count <= limit,
+    count: cur.count,
+    retryAfterSec: Math.max(1, Math.ceil((cur.resetAt - now) / 1000)),
+  };
+}
+
+function countLeadingZeroBitsBytes(u8) {
+  let bits = 0;
+  for (let i = 0; i < u8.length; i++) {
+    const b = u8[i];
+    if (b === 0) {
+      bits += 8;
+    } else {
+      bits += Math.clz32(b) - 24;
+      break;
+    }
+  }
+  return bits;
+}
+
+async function issueHumanPowChallenge(ip, domain, scenario, tier) {
+  const keys = getShieldKeys();
+  if (!keys.current) {
+    return null;
+  }
+  const diff = Number(tier || 0) >= 2 ? 17 : 16;
+  const exp = Math.floor(Date.now() / 1000) + 120;
+  const ipHash = await hashShieldIp(ip, keys.current);
+  const hostHash = await hashShieldHost(domain, keys.current);
+  const jtiBytes = new Uint8Array(8);
+  crypto.getRandomValues(jtiBytes);
+  const jti = Array.from(jtiBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const payload = `v2.${keys.kid}.${exp}.${ipHash}.${hostHash}.${scenario || 'traffic'}.${diff}.${jti}`;
+  const sig = (await hmacHex(keys.current, `pow|${payload}`)).slice(0, 32);
+  return {
+    challenge: `${payload}.${sig}`,
+    exp,
+    diff,
+    ipHash,
+    hostHash,
+    jti,
+    kid: keys.kid,
+  };
+}
+
+async function verifyHumanPowSolution(challenge, nonce, ip, domain) {
+  const keys = getShieldKeys();
+  if (!keys.current && !keys.previous) return { ok: false, errorCode: 'ERR_SHIELD_MISCONFIGURED' };
+  const parts = String(challenge || '').trim().split('.');
+  // Format: v2.<kid>.<exp>.<ipHash>.<hostHash>.<scenario>.<diff>.<jti>.<sig>
+  if (parts.length !== 9 || parts[0] !== 'v2') {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  const [ver, kid, expStr, cIpHash, cHostHash, scenario, diffStr, jti, sig] = parts;
+  const exp = Number(expStr);
+  const diff = Number(diffStr);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(exp) || exp < nowSec) return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  if (!Number.isFinite(diff) || diff < 12 || !jti || jti.length < 8) {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  const payload = `${ver}.${kid}.${expStr}.${cIpHash}.${cHostHash}.${scenario}.${diffStr}.${jti}`;
+  let matchedSec = '';
+  for (const sec of [keys.current, keys.previous].filter(Boolean)) {
+    const expectedSig = (await hmacHex(sec, `pow|${payload}`)).slice(0, 32);
+    if (timingSafeEq(sig, expectedSig)) {
+      matchedSec = sec;
+      break;
+    }
+  }
+  if (!matchedSec) return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+
+  const expectedIpHash = await hashShieldIp(ip, matchedSec);
+  const expectedHostHash = await hashShieldHost(domain, matchedSec);
+  if (cIpHash !== expectedIpHash) return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  if (domain && cHostHash !== expectedHostHash) return { ok: false, errorCode: 'ERR_BOT_HOSTNAME_MISMATCH' };
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`${challenge}:${String(nonce || '')}`)
+  );
+  if (countLeadingZeroBitsBytes(new Uint8Array(digest)) < diff) {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  const fresh = consumeShieldNonceLocal(`pow:${jti}`, Math.max(30, exp - nowSec + 30));
+  if (!fresh) {
+    return { ok: false, errorCode: 'ERR_BOT_POW_REPLAY' };
+  }
+  return { ok: true };
+}
+
+async function verifyInteractivePassTokenEdge(token, ip, domain) {
+  const keys = getShieldKeys();
+  if (!keys.current && !keys.previous) return { ok: false, errorCode: 'ERR_SHIELD_MISCONFIGURED' };
+  const raw = String(token || '').trim();
+  const stripped = raw.startsWith('iv.') ? raw.slice(3) : raw;
+  const parts = stripped.split('.');
+  // Format: v2.<kid>.<exp>.<ipHash>.<hostHash>.<scenario>.<mode>.<passJti>.<sig>
+  if (parts.length !== 9 || parts[0] !== 'v2') {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  const [ver, kid, expStr, cIpHash, cHostHash, scenario, modeStr, passJti, sig] = parts;
+  const exp = Number(expStr);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(exp) || exp < nowSec) {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  if (modeStr !== 'slider' && modeStr !== 'click_order' && modeStr !== 'icon_qa') {
+    return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  }
+  const payload = `${ver}.${kid}.${expStr}.${cIpHash}.${cHostHash}.${scenario}.${modeStr}.${passJti}`;
+  let matchedSec = '';
+  for (const sec of [keys.current, keys.previous].filter(Boolean)) {
+    const expectedSig = (await hmacHex(sec, `ivpass|${payload}`)).slice(0, 32);
+    if (timingSafeEq(sig, expectedSig)) {
+      matchedSec = sec;
+      break;
+    }
+  }
+  if (!matchedSec) return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  const expectedIp = await hashShieldIp(ip, matchedSec);
+  if (cIpHash !== expectedIp) return { ok: false, errorCode: 'ERR_HUMAN_VERIFY_FAILED' };
+  if (domain) {
+    const expectedHost = await hashShieldHost(domain, matchedSec);
+    const authEdgeHost = await hashShieldHost('auth.shinemight.com', matchedSec);
+    if (cHostHash !== expectedHost && cHostHash !== authEdgeHost) {
+      return { ok: false, errorCode: 'ERR_BOT_HOSTNAME_MISMATCH' };
+    }
+  }
+  const fresh = consumeShieldNonceLocal(`ivpass:${passJti}`, Math.max(30, exp - nowSec + 30));
+  if (!fresh) return { ok: false, errorCode: 'ERR_BOT_POW_REPLAY' };
+  return { ok: true, mode: modeStr };
+}
+
+async function verifyTurnstileServerToken(token, ip, expectedHost) {
+  const sec = process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  if (!sec || !token) return { ok: false, errorCode: 'ERR_TURNSTILE_FAILED' };
+  try {
+    const form = new URLSearchParams({
+      secret: sec,
+      response: String(token),
+      remoteip: ip,
+    });
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: form,
+    });
+    const j = await r.json();
+    if (!j?.success) return { ok: false, errorCode: 'ERR_TURNSTILE_FAILED' };
+    if (expectedHost && j.hostname) {
+      const expH = normalizeHost(expectedHost);
+      const gotH = normalizeHost(j.hostname);
+      const hostOk =
+        gotH === expH ||
+        gotH.endsWith(`.${expH}`) ||
+        expH.endsWith(`.${gotH}`) ||
+        gotH === 'localhost' ||
+        expH === 'localhost';
+      if (!hostOk) return { ok: false, errorCode: 'ERR_BOT_HOSTNAME_MISMATCH' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, errorCode: 'ERR_TURNSTILE_FAILED' };
+  }
+}
+
+async function signHumanOkCookie(ip, domain, riskTier = 'L2_AUTH_COMPUTE', ttlSec = 14400) {
+  const keys = getShieldKeys();
+  if (!keys.current) return '';
+  const exp = Math.floor(Date.now() / 1000) + Math.max(60, ttlSec);
+  const ipHash = await hashShieldIp(ip, keys.current);
+  const hostHash = await hashShieldHost(domain, keys.current);
+  const payload = `v2.${keys.kid}.${exp}.${ipHash}.${hostHash}.${riskTier}`;
+  const sig = (await hmacHex(keys.current, `human|${payload}`)).slice(0, 32);
+  return `${payload}.${sig}`;
+}
+
+async function verifyHumanOkCookie(cookieVal, ip, domain, requiredTier = 'L2_AUTH_COMPUTE') {
+  if (!cookieVal) return false;
+  const parts = String(cookieVal).trim().split('.');
+  if (parts.length !== 7 || parts[0] !== 'v2') return false;
+  const [ver, kid, expStr, cIpHash, cHostHash, tier, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  if (requiredTier === 'L3_FINANCE_ADMIN' && tier !== 'L3_FINANCE_ADMIN') return false;
+  const keys = getShieldKeys();
+  const payload = `${ver}.${kid}.${expStr}.${cIpHash}.${cHostHash}.${tier}`;
+  for (const sec of [keys.current, keys.previous].filter(Boolean)) {
+    const expectedSig = (await hmacHex(sec, `human|${payload}`)).slice(0, 32);
+    if (!timingSafeEq(sig, expectedSig)) continue;
+    const expectedIp = await hashShieldIp(ip, sec);
+    const expectedHost = await hashShieldHost(domain, sec);
+    if (cIpHash === expectedIp && (!domain || cHostHash === expectedHost)) return true;
+  }
+  return false;
+}
+
+function buildShieldErrorJson(status, errorCode, isZh, extra = {}, request = null) {
+  const msgMap = {
+    ERR_SECURITY_BLOCKED: ['请求路径存在安全风险，已被边缘防火墙拦截', 'Blocked by edge security guard'],
+    ERR_RATE_LIMITED: ['访问过于频繁，安全限流已生效，请稍后再试', 'Rate limit exceeded; please retry shortly'],
+    ERR_SERVICE_PAUSED: ['当前功能处于高峰限流保护期，已切入安全降级通道', 'Temporarily paused under peak shield protection'],
+    ERR_TURNSTILE_REQUIRED: ['请完成安全人机校验后继续访问', 'Please complete human verification to continue'],
+    ERR_BOT_CHALLENGE_REQUIRED: ['请先完成安全人机校验后再继续操作', 'Please complete human verification to continue'],
+    ERR_TURNSTILE_FAILED: ['人机验证凭证无效，请重新验证', 'Human verification token is invalid'],
+    ERR_HUMAN_VERIFY_FAILED: ['安全人机校验未通过，请刷新重试', 'Human verification failed; please retry'],
+    ERR_BOT_POW_REPLAY: ['安全凭证已被使用，请重新校验后重试', 'Security proof already used; please re-verify'],
+    ERR_BOT_HOSTNAME_MISMATCH: ['安全凭证域名不匹配，请在当前站点重试', 'Security token host mismatch; please retry'],
+    ERR_SHIELD_MISCONFIGURED: ['安全签名配置缺失，已自动拒绝未授权校验', 'Security signing configuration missing'],
+  };
+  const pair = msgMap[errorCode] || ['请求受限，请稍后重试', 'Request restricted by shield guard'];
+  const hdrs = securityHeaders('application/json; charset=utf-8', false);
+  if (request) {
+    const reqOrigin = String(request.headers.get('origin') || '').trim();
+    const originLower = reqOrigin.toLowerCase();
+    const isTrustedOrigin =
+      originLower === 'capacitor://localhost' ||
+      originLower === 'ionic://localhost' ||
+      originLower === 'http://localhost' ||
+      originLower.startsWith('http://localhost:') ||
+      originLower === 'https://localhost' ||
+      originLower === 'https://sofayes.com' ||
+      /^https:\/\/[a-z0-9-]+\.sofayes\.com$/i.test(originLower);
+    if (isTrustedOrigin) {
+      hdrs['Access-Control-Allow-Origin'] = reqOrigin;
+      hdrs['Access-Control-Allow-Credentials'] = 'true';
+      hdrs['Vary'] = 'Origin';
+    }
+  }
+  if (status === 429 || status === 503) {
+    hdrs['Retry-After'] = String(extra.retryAfterSec ?? 60);
+  }
+  return new Response(
+    JSON.stringify({
+      ok: false,
+      errorCode,
+      error: isZh ? pair[0] : pair[1],
+      message: isZh ? pair[0] : pair[1],
+      ...extra,
+    }),
+    { status, headers: hdrs }
+  );
+}
+
+function renderHumanChallengeHtml(domain, brandName, siteKey, powObj, reasonCode, isZh, returnUrl) {
+  const title = isZh ? `${brandName} · 安全人机验证` : `${brandName} · Security Check`;
+  const heading = isZh ? '正在确认访问安全' : 'Verifying Your Connection';
+  const desc = isZh
+    ? '系统检测到高峰突发流量，正在为您执行零打扰无感安全校验，完成后将自动跳转回原页面。'
+    : 'Elevated traffic detected. Running a quick privacy-first security check before continuing.';
+  const btnText = isZh ? '立即继续' : 'Continue';
+  const safeBrand = escapeHtml(brandName);
+  const safeUrl = JSON.stringify(returnUrl || '/');
+  const safeKey = JSON.stringify(siteKey || '');
+  const safePow = JSON.stringify(powObj || {});
+  const safeReason = escapeHtml(reasonCode || 'SHIELD_CHALLENGE');
+
+  const html = `<!doctype html>
+<html lang="${isZh ? 'zh-CN' : 'en'}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="robots" content="${STRICT_NOINDEX_HEADER}" />
+  <title>${escapeHtml(title)}</title>
+  ${siteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}
+  <style>
+    :root{color-scheme:dark}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+    html,body{margin:0;padding:0;min-height:100vh;background:#000000;color:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif;display:flex;align-items:center;justify-content:center}
+    .card{width:min(92vw,420px);background:#121214;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.75);text-align:center}
+    .badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.28);color:#34D399;font-size:12px;font-weight:600;white-space:nowrap;flex-shrink:0}
+    h1{margin:16px 0 8px;font-size:20px;font-weight:600;letter-spacing:-0.02em}
+    p{margin:0 0 20px;font-size:14px;line-height:1.6;color:#A1A1AA}
+    .box{background:#1C1C1E;border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:16px;margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+    .spinner{width:24px;height:24px;border:2.5px solid rgba(16,185,129,0.22);border-top-color:#10B981;border-radius:50%;animation:spin 0.8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .status{font-size:13px;color:#D4D4D8}
+    .btn{display:none;margin-top:6px;padding:10px 20px;border-radius:999px;border:none;background:#10B981;color:#000;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;flex-shrink:0}
+    .meta{font-size:11px;color:#52525B}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">${safeBrand}</span>
+    <h1>${escapeHtml(heading)}</h1>
+    <p>${escapeHtml(desc)}</p>
+    <div class="box">
+      <div id="ts-slot"></div>
+      <div id="sp" class="spinner"></div>
+      <div id="st" class="status">${isZh ? '正在完成安全计算...' : 'Completing check...'}</div>
+      <button id="go" class="btn" type="button" onclick="location.replace(${safeUrl})">${escapeHtml(btnText)}</button>
+    </div>
+    <div class="meta">${safeReason} · ${escapeHtml(domain)}</div>
+  </main>
+  <script>
+  (function(){
+    var siteKey = ${safeKey};
+    var pow = ${safePow};
+    var dest = ${safeUrl};
+    var st = document.getElementById('st');
+    var sp = document.getElementById('sp');
+    var go = document.getElementById('go');
+    function doneOk(){
+      sp.style.display = 'none';
+      st.textContent = ${JSON.stringify(isZh ? '校验通过，正在进入...' : 'Verified, redirecting...')};
+      go.style.display = 'inline-block';
+      setTimeout(function(){ location.replace(dest); }, 180);
+    }
+    function submitProof(payload){
+      return fetch('/__sm_turnstile_verify', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if (d && d.ok) { doneOk(); }
+        else { st.textContent = ${JSON.stringify(isZh ? '安全校验未通过，请刷新页面重试' : 'Verification failed, please refresh')}; sp.style.display='none'; }
+      }).catch(function(){
+        st.textContent = ${JSON.stringify(isZh ? '网络波动，请点击重试' : 'Network issue, please retry')};
+      });
+    }
+    if (siteKey) {
+      window.addEventListener('load', function(){
+        if (window.turnstile) {
+          sp.style.display = 'none';
+          window.turnstile.render('#ts-slot', {
+            sitekey: siteKey,
+            theme: 'dark',
+            callback: function(tok){ submitProof({mode:'turnstile', token: tok}); }
+          });
+        }
+      });
+      return;
+    }
+    async function solvePow(){
+      var enc = new TextEncoder();
+      var diff = Number(pow.diff || 16);
+      var ch = String(pow.challenge || '');
+      for (var n = 0; n < 2000000; n++) {
+        var buf = await crypto.subtle.digest('SHA-256', enc.encode(ch + ':' + n));
+        var u8 = new Uint8Array(buf);
+        var bits = 0;
+        for (var i = 0; i < u8.length; i++) {
+          if (u8[i] === 0) bits += 8;
+          else { bits += Math.clz32(u8[i]) - 24; break; }
+        }
+        if (bits >= diff) {
+          await submitProof({mode:'pow', challenge: ch, nonce: String(n)});
+          return;
+        }
+      }
+    }
+    solvePow();
+  })();
+  </script>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 403,
+    headers: securityHeaders('text/html; charset=utf-8', false),
+  });
+}
+
+async function evaluateMatrixShield(request, domain, pathname, cookies, isZh) {
+  const url = new URL(request.url);
+  if (
+    pathname === '/__sm_human_challenge' ||
+    pathname === '/__sm_turnstile_verify' ||
+    pathname === '/__stealth_api' ||
+    pathname === '/__sm_test_api' ||
+    pathname === '/__sm_ab_event' ||
+    pathname === '/__matrix_analytics_api' ||
+    pathname === '/test/exit' ||
+    pathname === '/__preview_exit'
+  ) {
+    return null;
+  }
+
+  if (request.method === 'OPTIONS') {
+    return null;
+  }
+
+  let decodedSearch = url.search || '';
+  try { decodedSearch = decodeURIComponent(decodedSearch); } catch {}
+  if (ATTACK_PATH_RE.test(pathname) || SQLI_XSS_RE.test(decodedSearch)) {
+    return buildShieldErrorJson(403, 'ERR_SECURITY_BLOCKED', isZh, { verdict: 'attack' }, request);
+  }
+
+  const scenario = classifyShieldScenario(pathname, request.method, domain);
+  if (scenario === 'static') return null;
+
+  const isApi = pathname.startsWith('/api/') || (request.headers.get('accept') || '').includes('application/json');
+  const isReadOnlyPublicGet = (request.method === 'GET' || request.method === 'HEAD') && scenario === 'traffic' && !isApi;
+  if (isReadOnlyPublicGet) {
+    return null;
+  }
+
+  if (await isAdminRequestAuthed(request, cookies)) {
+    return null;
+  }
+  if (await verifyShieldSreToken(request)) {
+    return null;
+  }
+
+  const ip = getShieldClientIp(request);
+  const keys = getShieldKeys();
+  const ipHash = await hashShieldIp(ip, keys.current);
+  const policy = await getEdgeShieldPolicy();
+  const riskTier = scenarioRiskTier(scenario);
+  const enforceMode = String(process.env.SHIELD_ENFORCE_MODE || '').toLowerCase() === 'enforce' ? 'enforce' : 'shadow';
+
+  const limitMap = {
+    auth: [Math.max(4, policy.limits.signupPerIpMin), 60000],
+    signup: [policy.limits.signupPerIpMin, 60000],
+    finance: [20, 60000],
+    admin_control: [12, 60000],
+    upload_media: [Math.max(3, Math.ceil(policy.limits.uploadPerIpHour / 4)), 60000],
+    live_rtc: [20, 60000],
+    download_tool: [policy.limits.downloadPerIpMin, 60000],
+    ai_compute: [policy.limits.aiPerIpMin, 60000],
+    commerce: [24, 60000],
+    ugc_social: [24, 60000],
+    ad_event: [120, 60000],
+    traffic: [isApi ? policy.limits.apiPerIpMin : 140, 60000],
+  };
+  const [cap, winMs] = limitMap[scenario] || [90, 60000];
+  const rl = bumpEdgeRateLimit(`${scenario}:${domain}:${ipHash}`, cap, winMs);
+  if (!rl.allowed) {
+    return buildShieldErrorJson(429, 'ERR_RATE_LIMITED', isZh, {
+      retryAfterSec: rl.retryAfterSec,
+      scenario,
+      shieldTier: policy.tier,
+    }, request);
+  }
+
+  const capKey = scenario === 'auth' ? 'signup' : scenario === 'ai_compute' ? 'ai' : scenario === 'upload_media' ? 'upload' : scenario === 'live_rtc' ? 'live' : scenario === 'download_tool' ? 'download' : scenario;
+  const capState = policy.capabilities[capKey] || 'open';
+  if (capState === 'paused' || (scenario === 'upload_media' && policy.fallbacks.uploadLocalFirst && isApi)) {
+    return buildShieldErrorJson(503, 'ERR_SERVICE_PAUSED', isZh, {
+      scenario,
+      shieldTier: policy.tier,
+      fallback: scenario === 'upload_media' ? 'local_only' : 'read_only',
+    }, request);
+  }
+
+  const siteKey = process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || '';
+  const policyRequiresHuman = capState === 'challenge' || Boolean(policy.fallbacks.requireTurnstileAll);
+  const tier0SensitiveWrite =
+    request.method === 'POST' &&
+    (riskTier === 'L3_FINANCE_ADMIN' || scenario === 'auth' || (scenario === 'commerce' && rl.count > 4) || (scenario === 'ai_compute' && rl.count > 4));
+  const shouldChallenge = policyRequiresHuman || (tier0SensitiveWrite && (enforceMode === 'enforce' || Boolean(siteKey)));
+
+  if (shouldChallenge) {
+    // Allow authenticated user requests bearing a Bearer/SofaYes token through edge (backend verifies JWT signature)
+    const hasBearerJwt = /^Bearer\s+eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/i.test(request.headers.get('authorization') || '');
+    const hasSofaTok = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(request.headers.get('x-sofayes-token') || '');
+    if (hasBearerJwt || hasSofaTok) {
+      return null;
+    }
+
+    const cookieValid = await verifyHumanOkCookie(cookies.__sm_human_ok, ip, domain, riskTier);
+    if (!cookieValid) {
+      const unifiedHdr = (request.headers.get('x-sm-bot-token') || '').trim();
+      const tsHdr = unifiedHdr.startsWith('ts.') ? unifiedHdr.slice(3) : request.headers.get('x-turnstile-token');
+      const ivHdr = unifiedHdr.startsWith('iv.') ? unifiedHdr : request.headers.get('x-sm-interactive-token');
+      const powHdr = unifiedHdr.startsWith('pow.') && unifiedHdr.includes('|') ? unifiedHdr.slice(4) : request.headers.get('x-sm-human-proof');
+
+      let hdrValid = false;
+      let hdrErr = 'ERR_TURNSTILE_REQUIRED';
+      if (tsHdr) {
+        const tsCheck = await verifyTurnstileServerToken(tsHdr, ip, domain);
+        hdrValid = tsCheck.ok;
+        if (!tsCheck.ok && tsCheck.errorCode) hdrErr = tsCheck.errorCode;
+      } else if (ivHdr && ivHdr.startsWith('iv.')) {
+        const ivCheck = await verifyInteractivePassTokenEdge(ivHdr, ip, domain);
+        hdrValid = ivCheck.ok;
+        if (!ivCheck.ok && ivCheck.errorCode) hdrErr = ivCheck.errorCode;
+      } else if (powHdr && powHdr.includes('|')) {
+        if (riskTier === 'L3_FINANCE_ADMIN' && siteKey) {
+          hdrValid = false;
+          hdrErr = 'ERR_TURNSTILE_REQUIRED';
+        } else {
+          const [ch, nc] = powHdr.split('|', 2);
+          const powCheck = await verifyHumanPowSolution(ch, nc, ip, domain);
+          hdrValid = powCheck.ok;
+          if (!powCheck.ok && powCheck.errorCode) hdrErr = powCheck.errorCode;
+        }
+      }
+
+      if (!hdrValid) {
+        if (!policyRequiresHuman && enforceMode === 'shadow' && !tsHdr && !ivHdr && !powHdr) {
+          return null;
+        }
+        if (!isApi && (request.headers.get('accept') || '').includes('text/html')) {
+          const pow = await issueHumanPowChallenge(ip, domain, scenario, policy.tier);
+          if (!pow) {
+            return buildShieldErrorJson(500, 'ERR_SHIELD_MISCONFIGURED', isZh, { scenario }, request);
+          }
+          const brandPair = fallbackBrandFromHost(domain);
+          return renderHumanChallengeHtml(
+            domain,
+            isZh ? brandPair[0] : brandPair[1],
+            siteKey,
+            pow,
+            'SHIELD_CHALLENGE',
+            isZh,
+            pathname + (url.search || '')
+          );
+        }
+        return buildShieldErrorJson(403, hdrErr, isZh, {
+          turnstileSiteKey: siteKey,
+          challengeUrl: '/__sm_human_challenge',
+          shieldTier: policy.tier,
+          scenario,
+        }, request);
+      }
+    }
+  }
+
+  return null;
+}
+
+async function serveDirectoryRoute(
+  request,
+  url,
+  domain,
+  rawHost,
+  strippedPath,
+  customOrigin,
+  dirMeta,
+  passThroughFn,
+  rewritePassFn,
+  isZh
+) {
+  const cleanOrigin = sanitizeOriginUrl(customOrigin || '');
+  let targetOriginUrl = null;
+  if (cleanOrigin) {
+    try {
+      const parsedOrig = new URL(cleanOrigin);
+      if (parsedOrig.hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+        targetOriginUrl = new URL(strippedPath + url.search, parsedOrig.origin);
+      }
+    } catch {}
+  }
+
+  const rewrittenSameOriginUrl = new URL(strippedPath + url.search, request.url);
+  const dirGrantTok = await signDirGrantCookie(domain);
+  const accept = request.headers.get('accept') || '';
+  const isHtmlNav =
+    request.method === 'GET' &&
+    !request.headers.get('range') &&
+    !strippedPath.startsWith('/api/') &&
+    !strippedPath.startsWith('/_next/') &&
+    !STATIC_EXT_RE.test(strippedPath) &&
+    (accept.includes('text/html') || !accept.includes('application/json'));
+
+  let upRes = null;
+  if (targetOriginUrl) {
+    const fwdHeaders = new Headers(request.headers);
+    fwdHeaders.delete('accept-encoding');
+    fwdHeaders.set('Host', targetOriginUrl.host);
+    fwdHeaders.set('X-SM-Orig-Host', rawHost);
+    fwdHeaders.set('x-sm-dir-kind', dirMeta.kind);
+    fwdHeaders.set('x-sm-dir-key', dirMeta.key);
+    fwdHeaders.set('x-sm-route-prefix', dirMeta.prefix);
+    const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+    upRes = await fetch(targetOriginUrl.toString(), {
+      method: request.method,
+      headers: fwdHeaders,
+      body: hasBody ? request.body : undefined,
+      redirect: 'manual',
+    });
+  } else {
+    // Try zero-hop platform rewriter first if it returns an actual response body (CF Pages ASSETS / CF Worker)
+    let usedRewriteRes = null;
+    if (typeof rewritePassFn === 'function') {
+      try {
+        const candidate = await rewritePassFn(rewrittenSameOriginUrl, request);
+        if (
+          candidate &&
+          candidate.headers.get('x-middleware-rewrite') === null &&
+          candidate.headers.get('x-middleware-next') === null
+        ) {
+          usedRewriteRes = candidate;
+        }
+      } catch {}
+    }
+
+    if (usedRewriteRes) {
+      upRes = usedRewriteRes;
+    } else {
+      // Authenticated internal hop to same-origin rewritten path (Vercel Next.js / Vite)
+      try {
+        const internalTok = await makeInternalPassToken(domain);
+        if (internalTok) {
+          const hopHeaders = new Headers(request.headers);
+          hopHeaders.delete('accept-encoding');
+          hopHeaders.set('x-sm-internal-pass', internalTok);
+          hopHeaders.set('x-sm-dir-kind', dirMeta.kind);
+          hopHeaders.set('x-sm-dir-key', dirMeta.key);
+          hopHeaders.set('x-sm-route-prefix', dirMeta.prefix);
+          const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+          const hopRes = await fetch(rewrittenSameOriginUrl.toString(), {
+            method: request.method,
+            headers: hopHeaders,
+            body: hasBody ? request.body : undefined,
+            redirect: 'manual',
+          });
+          if (hopRes && hopRes.status >= 200 && hopRes.status < 500) {
+            upRes = hopRes;
+          }
+        }
+      } catch {}
+    }
+
+    if (!upRes) {
+      upRes = typeof rewritePassFn === 'function'
+        ? await rewritePassFn(rewrittenSameOriginUrl, request)
+        : await passThroughFn();
+    }
+  }
+
+  if (upRes.status === 101 || upRes.status === 204 || upRes.status === 304 || upRes.webSocket) {
+    return upRes;
+  }
+
+  const outHeaders = new Headers(upRes.headers);
+  applyBaselineSecurityHeaders(outHeaders);
+  outHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+  outHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+  outHeaders.set('X-SM-Access-Mode', 'dir_open');
+  outHeaders.set('X-SM-Dir-Kind', dirMeta.kind);
+  outHeaders.set('X-SM-Dir-Key', dirMeta.key);
+  if (dirGrantTok) {
+    outHeaders.append('Set-Cookie', `__sm_dir_grant=${dirGrantTok}; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax`);
+  }
+
+  const ct = (outHeaders.get('content-type') || '').toLowerCase();
+  if (
+    isHtmlNav &&
+    outHeaders.get('x-middleware-rewrite') === null &&
+    outHeaders.get('x-middleware-next') === null &&
+    ct.includes('text/html') &&
+    upRes.status >= 200 &&
+    upRes.status < 300
+  ) {
+    let html = await upRes.text();
+    html = html.replace(/((?:src|href)=["'])\.\/(assets\/)/gi, '$1/$2');
+    html = injectStrictNoIndexIntoHtml(html);
+    const routeScript = `<script>window.__SM_ROUTE__=${JSON.stringify({
+      domain,
+      kind: dirMeta.kind,
+      key: dirMeta.key,
+      prefix: dirMeta.prefix,
+      noindex: true,
+    })};document.documentElement.dataset.smDir=${JSON.stringify(dirMeta.kind + ':' + dirMeta.key)};(function(){var p=window.__SM_ROUTE__&&window.__SM_ROUTE__.prefix;if(!p)return;var exts=['.js','.css','.png','.jpg','.jpeg','.webp','.svg','.ico','.woff','.woff2','.ttf','.json','.xml','.txt','.mp4','.mp3','.pdf','.zip','.map'];function isS(u){var e=u.length,q=u.indexOf('?'),h=u.indexOf('#');if(q>=0&&q<e)e=q;if(h>=0&&h<e)e=h;var c=u.slice(0,e).toLowerCase();for(var i=0;i<exts.length;i++){if(c.endsWith(exts[i]))return true;}return false;}document.addEventListener('click',function(ev){if(ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var el=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null;if(!el||(el.target&&el.target!=='_self')||el.hasAttribute('download'))return;var raw=el.getAttribute('href')||'';if(!raw||raw.charAt(0)==='#'||raw.indexOf('mailto:')===0||raw.indexOf('tel:')===0||raw.indexOf('javascript:')===0)return;var dest;try{dest=new URL(raw,window.location.href);}catch(e){return;}if(dest.origin!==window.location.origin)return;var dp=dest.pathname||'/';if(dp===p||dp.indexOf(p+'/')===0)return;if(dp==='/test'||dp.indexOf('/test/')===0||dp.indexOf('/__')===0||dp.indexOf('/api/')===0||dp.indexOf('/_next/')===0||dp.indexOf('/assets/')===0||isS(dp))return;ev.preventDefault();window.location.assign(p+(dp==='/'?'':dp)+dest.search+dest.hash);},true);})();</script>`;
+    if (/<head[^>]*>/i.test(html)) {
+      html = html.replace(/<head[^>]*>/i, (m) => m + routeScript);
+    } else {
+      html = routeScript + html;
+    }
+    outHeaders.delete('content-length');
+    outHeaders.delete('content-encoding');
+    return new Response(html, { status: upRes.status, headers: outHeaders });
+  }
+
+  return new Response(upRes.body, { status: upRes.status, headers: outHeaders });
+}
+
+const WASTE_AI_ROBOT_AGENTS = [
+  'Claude-SearchBot',
+  'Claude-User',
+  'ClaudeBot',
+  'OAI-SearchBot',
+  'GPTBot',
+  'PerplexityBot',
+  'AhrefsBot',
+  'SemrushBot',
+  'MJ12bot',
+  'DotBot',
+  'BLEXBot',
+  'DataForSeoBot',
+  'Bytespider',
+  'PetalBot',
+  'Amazonbot',
+  'CCBot',
+  'Meta-ExternalAgent',
+  'SparixEmailScraper',
+];
+
+function buildPrimaryRobotsTxt(domain, rs) {
+  const hostPub = publicHostForDomain(domain);
+  const lines = [];
+  for (const agent of WASTE_AI_ROBOT_AGENTS) {
+    lines.push(`User-agent: ${agent}`);
+    lines.push('Disallow: /');
+    lines.push('');
+  }
+  lines.push(
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /test',
+    'Disallow: /test/',
+    'Disallow: /__sm_',
+    'Disallow: /__stealth_api'
+  );
+  const prodDirs = (rs && Array.isArray(rs.prod_dirs)) ? rs.prod_dirs : [];
+  for (const pd of prodDirs) {
+    if (pd && SINGLE_LETTER_RE.test(pd.key)) {
+      lines.push(`Disallow: /${pd.key}`);
+      lines.push(`Disallow: /${pd.key}/`);
+    }
+  }
+  lines.push(`Sitemap: https://${hostPub}/sitemap.xml`);
+  lines.push('');
+  return lines.join('\n');
+}
+
+async function handleStandardStealthRequest(request, passThroughFn, masterAdminApiFn, rewritePassFn) {
   const url = new URL(request.url);
   const rawHost =
     request.headers.get('x-sm-orig-host') ||
@@ -2044,6 +4743,27 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
   const domain = normalizeHost(rawHost);
   const pathname = url.pathname;
   const uaPre = request.headers.get('user-agent') || '';
+  const primaryHost = isPrimaryPublicHost(hostLower, domain);
+
+  const isAdminSubdomain = hostLower.startsWith('admin.') && hostLower.split('.').length >= 3;
+  const isProtectedControlHost =
+    isAdminSubdomain ||
+    hostLower === 'data.shinemight.com';
+  const isOnoffPath =
+    ((isAdminSubdomain || domain === 'shinemight.com') &&
+      (pathname === '/onoff' || pathname === '/onoff/')) ||
+    pathname === '/test/admin' ||
+    pathname === '/test/admin/';
+  const isAdminPath =
+    isOnoffPath ||
+    pathname.startsWith('/onoff/') ||
+    pathname.startsWith('/test/admin/');
+  const isShineMightPortalAdmin =
+    domain === 'shinemight.com' &&
+    (url.searchParams.get('admin') === '1' ||
+      url.searchParams.get('mode') === 'admin' ||
+      url.searchParams.get('view') === 'matrix_analytics' ||
+      pathname === '/shinemight-admin.html');
 
   // 0. Fast unforgeable internal hop bypass (prevents re-entry during HTML injection fetch)
   const internalTok = request.headers.get('x-sm-internal-pass');
@@ -2051,15 +4771,59 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     return passThroughFn();
   }
 
-  // Strictly block search engines & AI crawlers from /test*, /__stealth_api, and admin host even if site is live
+  // 0.1 Ironclad /robots.txt & /sitemap.xml (*.xml) on control hosts, non-primary hosts & /test/admin*
   if (
-    (pathname === '/test' ||
+    primaryHost &&
+    !isProtectedControlHost &&
+    !BU02_DOMAINS.has(domain) &&
+    pathname === '/8f3c2d9a1b4e7c6a5d0f2e8b9a4c1d7e.txt'
+  ) {
+    return new Response('8f3c2d9a1b4e7c6a5d0f2e8b9a4c1d7e', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  if (((isProtectedControlHost || !primaryHost) && pathname === '/robots.txt') || pathname === '/test/admin/robots.txt') {
+    return new Response(STRICT_ROBOTS_TXT, {
+      status: 200,
+      headers: {
+        ...securityHeaders('text/plain; charset=utf-8', false),
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+  if ((isProtectedControlHost || isAdminPath || !primaryHost) && (pathname === '/sitemap.xml' || (pathname.endsWith('.xml') && !pathname.startsWith('/api/')))) {
+    return new Response('Not Found', {
+      status: 404,
+      headers: {
+        ...securityHeaders('text/plain; charset=utf-8', false),
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+
+  // 0.2 Strictly block search engines, AI crawlers, headless browsers & HTTP scrapers on control hosts, non-primary hosts & /test*
+  const uaTrim = String(uaPre || '').trim();
+  const isAdminProxyUa = ADMIN_PROXY_UA_RE.test(uaTrim);
+  if (isProtectedControlHost && !isAdminProxyUa && (!uaTrim || ADMIN_STRICT_BOT_RE.test(uaTrim))) {
+    return buildCrawlerBlockedResponse();
+  }
+  if (
+    (!primaryHost ||
+      isShineMightPortalAdmin ||
+      pathname === '/test' ||
       pathname.startsWith('/test/') ||
       pathname === '/__stealth_api' ||
       pathname === '/__sm_test_api' ||
       pathname === '/__sm_ab_event' ||
-      hostLower === 'admin.shinemight.com') &&
-    STRICT_CRAWLER_UA_RE.test(uaPre)
+      pathname === '/__matrix_analytics_api' ||
+      isProtectedControlHost) &&
+    !isAdminProxyUa &&
+    STRICT_CRAWLER_UA_RE.test(uaTrim)
   ) {
     return buildCrawlerBlockedResponse();
   }
@@ -2067,13 +4831,147 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
   const cookies = parseCookies(request.headers.get('cookie') || '');
   const isZh = detectZh(request);
 
-  // 1. Dedicated admin.shinemight.com host OR canonical /test/admin across ALL matrix domains
+  // 0.5 Dual-Engine Human Verification Challenge & Token Endpoints
+  if (pathname === '/__sm_human_challenge' && request.method === 'GET') {
+    const ip = getShieldClientIp(request);
+    const policy = await getEdgeShieldPolicy();
+    const pow = await issueHumanPowChallenge(ip, domain, String(url.searchParams.get('scenario') || 'auth'), policy.tier);
+    if (!pow) {
+      return buildShieldErrorJson(500, 'ERR_SHIELD_MISCONFIGURED', isZh, {}, request);
+    }
+    const siteKey = process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || '';
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode: siteKey ? 'turnstile' : 'interactive',
+        recommendedMode: siteKey ? 'turnstile' : 'slider',
+        interactiveAvailable: true,
+        interactiveCreateUrl: 'https://auth.shinemight.com/v1/bot/interactive/create',
+        interactiveVerifyUrl: 'https://auth.shinemight.com/v1/bot/interactive/verify',
+        turnstileSiteKey: siteKey,
+        pow,
+        shieldTier: policy.tier,
+      }),
+      { status: 200, headers: securityHeaders('application/json; charset=utf-8', false) }
+    );
+  }
+
+  if (pathname === '/__sm_turnstile_verify' && request.method === 'POST') {
+    const ip = getShieldClientIp(request);
+    let body = {};
+    try { body = await request.json(); } catch {}
+    const mode = String(body.mode || (body.token ? 'turnstile' : 'pow'));
+    let ttlSec = 14400;
+
+    if (mode === 'turnstile' || body.token) {
+      const tsRes = await verifyTurnstileServerToken(body.token, ip, domain);
+      if (!tsRes.ok) {
+        return buildShieldErrorJson(403, tsRes.errorCode || 'ERR_TURNSTILE_FAILED', isZh, {}, request);
+      }
+    } else if (mode === 'interactive' || (typeof body.botToken === 'string' && body.botToken.startsWith('iv.'))) {
+      const ivRes = await verifyInteractivePassTokenEdge(body.botToken || body.interactiveToken, ip, domain);
+      if (!ivRes.ok) {
+        return buildShieldErrorJson(403, ivRes.errorCode || 'ERR_HUMAN_VERIFY_FAILED', isZh, {}, request);
+      }
+      ttlSec = 7200;
+    } else {
+      const powRes = await verifyHumanPowSolution(body.challenge, body.nonce, ip, domain);
+      if (!powRes.ok) {
+        return buildShieldErrorJson(403, powRes.errorCode || 'ERR_HUMAN_VERIFY_FAILED', isZh, {}, request);
+      }
+      ttlSec = 900;
+    }
+
+    const humanCookie = await signHumanOkCookie(ip, domain, 'L2_AUTH_COMPUTE', ttlSec);
+    if (!humanCookie) {
+      return buildShieldErrorJson(500, 'ERR_SHIELD_MISCONFIGURED', isZh, {}, request);
+    }
+    const resHdrs = new Headers(securityHeaders('application/json; charset=utf-8', false));
+    resHdrs.append('Set-Cookie', `__sm_human_ok=${humanCookie}; Path=/; Max-Age=${ttlSec}; HttpOnly; Secure; SameSite=Lax`);
+    return new Response(JSON.stringify({ ok: true, mode }), { status: 200, headers: resHdrs });
+  }
+
+  const shieldBlocked = await evaluateMatrixShield(request, domain, pathname, cookies, isZh);
+  if (shieldBlocked) return shieldBlocked;
+
+  // 1. Dedicated admin.shinemight.com / data.shinemight.com control APIs & canonical /test/admin across ALL matrix domains
   if (pathname === '/__stealth_api' && request.method === 'POST') {
-    if (typeof masterAdminApiFn === 'function' && process.env.STEALTH_SUPABASE_SERVICE_KEY) {
-      const isAuthed = await verifyAdminSession(cookies.__sm_master_sess);
-      return masterAdminApiFn(request, isAuthed);
+    if (
+      typeof masterAdminApiFn === 'function' &&
+      (process.env.STEALTH_SUPABASE_SERVICE_KEY || process.env.STEALTH_ADMIN_PASS || process.env.STEALTH_SERVICE_TOKENS_JSON)
+    ) {
+      const actor = await resolveStealthActor(request, cookies);
+      return masterAdminApiFn(request, actor.actorType !== 'none', actor);
     }
     return proxyAdminApiToMaster(request, domain);
+  }
+
+  // 1.1 Zero-trust Matrix Analytics Proxy API on data.shinemight.com & admin.shinemight.com
+  if ((isProtectedControlHost || domain === 'shinemight.com') && pathname === '/__matrix_analytics_api') {
+    const apiHeaders = {
+      ...securityHeaders('application/json; charset=utf-8', false),
+      'Referrer-Policy': 'no-referrer',
+    };
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(JSON.stringify({ ok: false, errorCode: 'ERR_METHOD_NOT_ALLOWED' }), {
+        status: 405,
+        headers: apiHeaders,
+      });
+    }
+    const actor = await resolveStealthActor(request, cookies);
+    const analyticsAllowed =
+      actor.actorType === 'human' ||
+      (actor.actorType === 'service_token' && actor.tokenScopes.includes('stealth:read'));
+    if (!analyticsAllowed) {
+      return new Response(JSON.stringify({ ok: false, errorCode: 'ERR_UNAUTHORIZED' }), {
+        status: 401,
+        headers: apiHeaders,
+      });
+    }
+    const endpointParam = String(url.searchParams.get('endpoint') || 'matrix').toLowerCase().trim();
+    const upstreamPathMap = {
+      matrix: '/v1/analytics/matrix',
+      diagnostics: '/v1/diagnostics',
+      crashes: '/v1/crashes',
+    };
+    const upstreamPath = upstreamPathMap[endpointParam] || '/v1/analytics/matrix';
+    const upstreamUrl = new URL(`https://telemetry.shinemight.com${upstreamPath}`);
+    const allowedParams = ['window', 'platform', 'bu', 'site', 'lang', 'day', 'status', 'limit', 'kind', 'severity'];
+    for (const paramKey of allowedParams) {
+      const val = url.searchParams.get(paramKey);
+      if (val !== null && val !== '') {
+        upstreamUrl.searchParams.set(paramKey, String(val).slice(0, 128));
+      }
+    }
+    const upHeaders = {
+      Accept: 'application/json',
+      'User-Agent': 'ShineMight-EdgeAdminProxy/2.0',
+    };
+    const telemetryTok = process.env.TELEMETRY_ADMIN_TOKEN;
+    if (telemetryTok) {
+      upHeaders.Authorization = `Bearer ${telemetryTok}`;
+    }
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const upRes = await fetch(upstreamUrl.toString(), {
+        method: 'GET',
+        headers: upHeaders,
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timer);
+      const bodyText = await upRes.text();
+      return new Response(bodyText, {
+        status: upRes.status,
+        headers: apiHeaders,
+      });
+    } catch {
+      return new Response(JSON.stringify({ ok: false, errorCode: 'ERR_TELEMETRY_UPSTREAM' }), {
+        status: 502,
+        headers: apiHeaders,
+      });
+    }
   }
 
   if (pathname === '/__sm_test_api' && request.method === 'POST') {
@@ -2096,33 +4994,252 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     });
   }
 
-  if (hostLower === 'admin.shinemight.com' || pathname === '/test/admin' || pathname === '/test/admin/') {
-    const isAuthed = await verifyAdminSession(cookies.__sm_master_sess);
+  // 1.2 Dedicated data.shinemight.com Zero-Trust Full-Matrix Analytics Cockpit Host
+  if (hostLower === 'data.shinemight.com') {
+    if (pathname === '/favicon.ico' || pathname === '/favicon.svg' || pathname === '/apple-touch-icon.png') {
+      return new Response(renderMonogramSvg('S'), {
+        status: 200,
+        headers: {
+          ...securityHeaders('image/svg+xml; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+
+    const isAuthed = await isAdminRequestAuthed(request, cookies);
+    if (!isAuthed) {
+      const dataGateObj = {
+        domain: 'data.shinemight.com',
+        mode: 'maintenance',
+        brand_name_zh: 'ShineMight 全矩阵数据看板',
+        brand_name_en: 'ShineMight Matrix Analytics',
+        tagline_zh: '防爬虫零信任数据驾驶舱',
+        tagline_en: 'Crawler-Shielded Zero-Trust BI',
+        notice_zh: '当前全矩阵数据分析看板已启用防爬虫与零信任门禁保护，请输入管理员主控密钥进入。',
+        notice_en: 'Crawler-shielded zero-trust gate active. Enter your administrator key to unlock.',
+        contact_email: '',
+      };
+      return new Response(renderStealthHtml(dataGateObj, isZh, true), {
+        status: 200,
+        headers: {
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+
+    if (isDataHostStaticAsset(pathname)) {
+      const assetRes = await passThroughFn();
+      if (assetRes.status === 101 || assetRes.status === 204 || assetRes.status === 304 || assetRes.webSocket) {
+        return assetRes;
+      }
+      const assetHeaders = new Headers(assetRes.headers);
+      applyBaselineSecurityHeaders(assetHeaders);
+      assetHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+      assetHeaders.set('Referrer-Policy', 'no-referrer');
+      return new Response(assetRes.body, { status: assetRes.status, headers: assetHeaders });
+    }
+
+    let dataRes = await passThroughFn();
+    if (dataRes.status === 101 || dataRes.status === 204 || dataRes.status === 304 || dataRes.webSocket) {
+      return dataRes;
+    }
+    const isVercelNextSig = dataRes.headers.get('x-middleware-next') === '1';
+    const dataAccept = request.headers.get('accept') || '';
+    const wantsDataHtml =
+      request.method === 'GET' &&
+      !request.headers.get('range') &&
+      (dataAccept.includes('text/html') || !dataAccept.includes('application/json'));
+
+    if (isVercelNextSig && wantsDataHtml) {
+      try {
+        const internalHopTok = await makeInternalPassToken(domain);
+        if (internalHopTok) {
+          const hopHeaders = new Headers(request.headers);
+          hopHeaders.delete('accept-encoding');
+          hopHeaders.set('x-sm-internal-pass', internalHopTok);
+          const hopRes = await fetch(url.toString(), {
+            method: 'GET',
+            headers: hopHeaders,
+            redirect: 'manual',
+          });
+          if (hopRes && hopRes.status >= 200 && hopRes.status < 400) {
+            dataRes = hopRes;
+          }
+        }
+      } catch {}
+    }
+
+    const outHeaders = new Headers(dataRes.headers);
+    applyBaselineSecurityHeaders(outHeaders);
+    outHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+    outHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+    outHeaders.set('Referrer-Policy', 'no-referrer');
+
+    const dataCt = (outHeaders.get('content-type') || '').toLowerCase();
+    if (
+      outHeaders.get('x-middleware-next') !== '1' &&
+      dataCt.includes('text/html') &&
+      dataRes.status >= 200 &&
+      dataRes.status < 300
+    ) {
+      const rawHtml = await dataRes.text();
+      const securedHtml = injectStrictNoIndexIntoHtml(rawHtml);
+      outHeaders.delete('content-length');
+      outHeaders.delete('content-encoding');
+      return new Response(securedHtml, { status: dataRes.status, headers: outHeaders });
+    }
+    return new Response(dataRes.body, { status: dataRes.status, headers: outHeaders });
+  }
+
+  // 1.3 Protect ShineMight portal admin query (?admin=1 / ?mode=admin / /shinemight-admin.html)
+  if (isShineMightPortalAdmin) {
+    const isAuthed = await isAdminRequestAuthed(request, cookies);
+    if (!isAuthed) {
+      const portalAdminGate = {
+        domain: `${hostLower}/?admin=1`,
+        mode: 'maintenance',
+        brand_name_zh: 'ShineMight 后台管理',
+        brand_name_en: 'ShineMight Admin Console',
+        tagline_zh: '受保护后台入口',
+        tagline_en: 'Protected Admin Entry',
+        notice_zh: '当前后台入口已启用密码保护与防爬虫拦截，请输入管理员密码解锁进入。',
+        notice_en: 'Password protection active. Enter your administrator password to continue.',
+        contact_email: '',
+      };
+      return new Response(renderStealthHtml(portalAdminGate, isZh, true), {
+        status: 200,
+        headers: {
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+  }
+
+  // 1.4 Full-Matrix Independent Switch Console on /onoff (admin.*) & /test/admin
+  if (isOnoffPath) {
+    const isAuthed = await isAdminRequestAuthed(request, cookies);
     if (!isAuthed) {
       const adminGateObj = {
-        domain: hostLower === 'admin.shinemight.com' ? 'admin.shinemight.com' : `${domain}/test/admin`,
+        domain: isAdminSubdomain ? `${hostLower}/onoff` : `${domain}/test/admin`,
         mode: 'maintenance',
-        brand_name_zh: '全矩阵门禁与实验总控',
-        brand_name_en: 'Matrix Gate & A/B/C Admin',
+        brand_name_zh: '全矩阵项目开关总控',
+        brand_name_en: 'Matrix Project Switches',
         tagline_zh: '受保护控制平面',
         tagline_en: 'Protected Control Plane',
-        notice_zh: '当前控制节点已启用零信任门禁保护，请验证管理员主控密钥进入。',
-        notice_en: 'Zero-trust protection is active. Unlock with your administrator key.',
+        notice_zh: '当前项目开关控制台已启用零信任门禁保护，请验证管理员密码进入。',
+        notice_en: 'Zero-trust protection is active. Unlock with your administrator password.',
         contact_email: '',
       };
       return new Response(renderStealthHtml(adminGateObj, isZh, true), {
         status: 200,
-        headers: securityHeaders('text/html; charset=utf-8'),
+        headers: {
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
       });
-    }
-    if (hostLower === 'admin.shinemight.com' && (url.searchParams.get('portal') === '1' || pathname.startsWith('/assets/'))) {
-      return passThroughFn();
     }
     const focusDom = hostLower === 'admin.shinemight.com' ? '' : domain;
     return new Response(renderAdminConsoleHtml(isZh, focusDom), {
       status: 200,
-      headers: securityHeaders('text/html; charset=utf-8'),
+      headers: {
+        ...securityHeaders('text/html; charset=utf-8', false),
+        'Referrer-Policy': 'no-referrer',
+      },
     });
+  }
+
+  // 1.5 Full-Matrix Admin Console on admin.shinemight.com & admin.<domain>
+  if (isAdminSubdomain) {
+    if (pathname === '/favicon.ico' || pathname === '/favicon.svg' || pathname === '/apple-touch-icon.png') {
+      return new Response(renderMonogramSvg('S'), {
+        status: 200,
+        headers: {
+          ...securityHeaders('image/svg+xml; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+    const isAuthed = await isAdminRequestAuthed(request, cookies);
+    if (!isAuthed) {
+      const adminPortalGate = {
+        domain: hostLower,
+        mode: 'maintenance',
+        brand_name_zh: hostLower === 'admin.shinemight.com' ? 'ShineMight 后台管理' : `${domain} · 后台管理`,
+        brand_name_en: hostLower === 'admin.shinemight.com' ? 'ShineMight Admin Console' : `${domain} · Admin Console`,
+        tagline_zh: '受保护后台控制中心',
+        tagline_en: 'Protected Admin Console',
+        notice_zh: '当前管理后台已启用零信任门禁与防爬虫保护，请输入管理员密码解锁进入。',
+        notice_en: 'Zero-trust protection active. Enter your administrator password to unlock.',
+        contact_email: '',
+      };
+      return new Response(renderStealthHtml(adminPortalGate, isZh, true), {
+        status: 200,
+        headers: {
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+    if (isDataHostStaticAsset(pathname)) {
+      const assetRes = await passThroughFn();
+      if (assetRes.status === 101 || assetRes.status === 204 || assetRes.status === 304 || assetRes.webSocket) {
+        return assetRes;
+      }
+      const assetHeaders = new Headers(assetRes.headers);
+      applyBaselineSecurityHeaders(assetHeaders);
+      assetHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+      assetHeaders.set('Referrer-Policy', 'no-referrer');
+      return new Response(assetRes.body, { status: assetRes.status, headers: assetHeaders });
+    }
+    let admRes = await passThroughFn();
+    if (admRes.status === 101 || admRes.status === 204 || admRes.status === 304 || admRes.webSocket) {
+      return admRes;
+    }
+    const isVercelNextAdm = admRes.headers.get('x-middleware-next') === '1';
+    const admAccept = request.headers.get('accept') || '';
+    const wantsAdmHtml =
+      request.method === 'GET' &&
+      !request.headers.get('range') &&
+      (admAccept.includes('text/html') || !admAccept.includes('application/json'));
+    if (isVercelNextAdm && wantsAdmHtml) {
+      try {
+        const internalHopTok = await makeInternalPassToken(domain);
+        if (internalHopTok) {
+          const hopHeaders = new Headers(request.headers);
+          hopHeaders.delete('accept-encoding');
+          hopHeaders.set('x-sm-internal-pass', internalHopTok);
+          const hopRes = await fetch(url.toString(), {
+            method: 'GET',
+            headers: hopHeaders,
+            redirect: 'manual',
+          });
+          if (hopRes && hopRes.status >= 200 && hopRes.status < 400) {
+            admRes = hopRes;
+          }
+        }
+      } catch {}
+    }
+    const outHeaders = new Headers(admRes.headers);
+    applyBaselineSecurityHeaders(outHeaders);
+    outHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+    outHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+    outHeaders.set('Referrer-Policy', 'no-referrer');
+    const admCt = (outHeaders.get('content-type') || '').toLowerCase();
+    if (
+      outHeaders.get('x-middleware-next') !== '1' &&
+      admCt.includes('text/html') &&
+      admRes.status >= 200 &&
+      admRes.status < 300
+    ) {
+      const rawHtml = await admRes.text();
+      const securedHtml = injectStrictNoIndexIntoHtml(rawHtml);
+      outHeaders.delete('content-length');
+      outHeaders.delete('content-encoding');
+      return new Response(securedHtml, { status: admRes.status, headers: outHeaders });
+    }
+    return new Response(admRes.body, { status: admRes.status, headers: outHeaders });
   }
 
   // 2. Canonical /test/exit & legacy /__preview_exit
@@ -2133,11 +5250,12 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     });
     resHeaders.append('Set-Cookie', '__sm_prv=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
     resHeaders.append('Set-Cookie', '__sm_ab_pin=; Path=/; Max-Age=0; Secure; SameSite=Lax');
-    resHeaders.append('Set-Cookie', '__sm_master_sess=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+    resHeaders.append('Set-Cookie', '__sm_dir_grant=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+    appendMasterSessClearCookies(resHeaders, request);
     return new Response(null, { status: 302, headers: resHeaders });
   }
 
-  // 3. Cryptographic preview token handoff (?__sm_preview=...) — works on /, /test, /test/a|b|c
+  // 3. Cryptographic preview token handoff (?__sm_preview=...)
   const previewParam = url.searchParams.get('__sm_preview');
   if (previewParam && (await verifyL1QueryToken(domain, previewParam))) {
     url.searchParams.delete('__sm_preview');
@@ -2149,8 +5267,8 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
       'Cache-Control': 'no-store',
     });
     resHeaders.append('Set-Cookie', `__sm_prv=${encodeURIComponent(previewParam)}; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
-    if (variantParam && ALLOWED_VARIANTS.includes(variantParam)) {
-      resHeaders.append('Set-Cookie', `__sm_ab_pin=${variantParam}; Path=/; Max-Age=86400; Secure; SameSite=Lax`);
+    if (variantParam && SINGLE_LETTER_RE.test(variantParam.toLowerCase())) {
+      resHeaders.append('Set-Cookie', `__sm_ab_pin=${variantParam.toLowerCase()}; Path=/; Max-Age=86400; Secure; SameSite=Lax`);
     }
     return new Response(null, { status: 302, headers: resHeaders });
   }
@@ -2168,7 +5286,7 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     }
     const expSec = Number(rpcRes.expires_epoch) || Math.floor(Date.now() / 1000) + 86400;
     const maxAge = Math.max(60, expSec - Math.floor(Date.now() / 1000));
-    const allowed = Array.isArray(rpcRes.allowed_variants) ? rpcRes.allowed_variants : ['a', 'b', 'c'];
+    const allowed = Array.isArray(rpcRes.allowed_variants) ? rpcRes.allowed_variants : ALLOWED_VARIANTS;
     const l2Tok = await signL2GuestToken(domain, rpcRes.pass_id, allowed, expSec);
     const reqVar = (url.searchParams.get('v') || allowed[0] || 'a').toLowerCase();
     const pinVar = allowed.includes(reqVar) ? reqVar : (allowed[0] || 'a');
@@ -2178,69 +5296,192 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     return new Response(null, { status: 302, headers: resHeaders });
   }
 
-  // 5. Resolve active preview auth & live gate policy
+  // 5. Resolve active preview auth & live gate policy (including independent route_switches)
   const auth = await resolvePreviewAuth(domain, cookies);
   const gate = await fetchGatePolicy(domain);
+  const rs = normalizeRouteSwitches(gate.route_switches, gate.variants);
 
-  // 6. Canonical /test Launchpad
-  if (pathname === '/test' || pathname === '/test/') {
-    const nextPath = url.searchParams.get('next') || '/';
-    const errCode = url.searchParams.get('err') || '';
-    const html = renderTestPortalHtml(gate, auth, cookies.__sm_ab_pin || '', isZh, nextPath, errCode);
-    return new Response(html, { status: 200, headers: securityHeaders('text/html; charset=utf-8') });
-  }
-
-  // 7. Canonical /test/a, /test/b, /test/c (+ deep link support /test/b/sub/path)
-  const testVarMatch = pathname.match(/^\/test\/([abc])(\/.*)?$/i);
+  // 6. Independent Switch: /test/<letter> (a-z) & deep subpaths (/test/a/...) — ALWAYS no-crawler
+  const testVarMatch = pathname.match(/^\/test\/([a-z])(\/.*)?$/i);
   if (testVarMatch) {
-    const targetVar = testVarMatch[1].toLowerCase();
+    if (!isAdminProxyUa && STRICT_CRAWLER_UA_RE.test(uaTrim)) {
+      return buildCrawlerBlockedResponse();
+    }
+    const targetKey = testVarMatch[1].toLowerCase();
     const restPath = testVarMatch[2] || '/';
-    const dest = restPath + (url.search ? url.search : '');
-    if (!auth.ok) {
-      return new Response(null, {
-        status: 302,
+    const dirEntry = rs.test_dirs.find((d) => d.key === targetKey);
+    if (!dirEntry || !dirEntry.enabled) {
+      return new Response(renderDirectoryClosedHtml(gate, `/test/${targetKey}`, !dirEntry, isZh), {
+        status: 200,
         headers: {
-          Location: `/test?next=${encodeURIComponent(pathname + (url.search || ''))}`,
-          'Cache-Control': 'no-store',
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'X-SM-Route-Status': 'closed',
         },
       });
     }
-    if (!auth.allowedVariants.includes(targetVar)) {
-      return new Response(null, {
-        status: 302,
-        headers: { Location: '/test?err=PASS_VARIANT_FORBIDDEN', 'Cache-Control': 'no-store' },
+    return serveDirectoryRoute(
+      request,
+      url,
+      domain,
+      rawHost,
+      restPath,
+      dirEntry.origin,
+      { kind: 'test', key: targetKey, prefix: `/test/${targetKey}` },
+      passThroughFn,
+      rewritePassFn,
+      isZh
+    );
+  }
+
+  // 7. Independent Switch: /test (test root & multi-char subpaths like /test/pricing or /test/assets/*) — ALWAYS no-crawler
+  if (
+    pathname === '/test' ||
+    pathname === '/test/' ||
+    (pathname.startsWith('/test/') &&
+      !pathname.startsWith('/test/admin') &&
+      pathname !== '/test/exit' &&
+      !pathname.startsWith('/test/share/'))
+  ) {
+    if (!isAdminProxyUa && STRICT_CRAWLER_UA_RE.test(uaTrim)) {
+      return buildCrawlerBlockedResponse();
+    }
+    const testSubPath = (pathname === '/test' || pathname === '/test/') ? '/' : pathname.slice('/test'.length);
+    const isTestStaticFallback =
+      testSubPath !== '/' &&
+      (testSubPath.startsWith('/assets/') ||
+        testSubPath.startsWith('/_next/') ||
+        testSubPath.startsWith('/icons/') ||
+        testSubPath.startsWith('/fonts/') ||
+        testSubPath.startsWith('/images/') ||
+        STATIC_EXT_RE.test(testSubPath));
+
+    if (isTestStaticFallback && (rs.test_root.enabled || hasAnyDirEnabled(rs) || auth.ok)) {
+      return serveDirectoryRoute(
+        request,
+        url,
+        domain,
+        rawHost,
+        testSubPath,
+        rs.test_root.enabled ? rs.test_root.origin : '',
+        { kind: 'test_root', key: 'test', prefix: '/test' },
+        passThroughFn,
+        rewritePassFn,
+        isZh
+      );
+    }
+
+    if (!rs.test_root || !rs.test_root.enabled) {
+      return new Response(renderDirectoryClosedHtml(gate, '/test', false, isZh), {
+        status: 200,
+        headers: {
+          ...securityHeaders('text/html; charset=utf-8', false),
+          'X-SM-Route-Status': 'closed',
+        },
       });
     }
-    const resHeaders = new Headers({ Location: dest, 'Cache-Control': 'no-store' });
-    resHeaders.append('Set-Cookie', `__sm_ab_pin=${targetVar}; Path=/; Max-Age=86400; Secure; SameSite=Lax`);
-    return new Response(null, { status: 302, headers: resHeaders });
+    return serveDirectoryRoute(
+      request,
+      url,
+      domain,
+      rawHost,
+      testSubPath,
+      rs.test_root.origin,
+      { kind: 'test_root', key: 'test', prefix: '/test' },
+      passThroughFn,
+      rewritePassFn,
+      isZh
+    );
+  }
+
+  // 7.5 Independent Switch: Formal Environment Alphabetical Directories /<letter> (ONLY for letters configured in rs.prod_dirs) — ALWAYS no-crawler!
+  const prodLetterMatch = pathname.match(/^\/([a-z])(\/.*)?$/i);
+  if (prodLetterMatch) {
+    const pKey = prodLetterMatch[1].toLowerCase();
+    const prodEntry = rs.prod_dirs.find((d) => d.key === pKey);
+    if (prodEntry) {
+      if (!isAdminProxyUa && STRICT_CRAWLER_UA_RE.test(uaTrim)) {
+        return buildCrawlerBlockedResponse();
+      }
+      const restPath = prodLetterMatch[2] || '/';
+      if (!prodEntry.enabled) {
+        return new Response(renderDirectoryClosedHtml(gate, `/${pKey}`, false, isZh), {
+          status: 200,
+          headers: {
+            ...securityHeaders('text/html; charset=utf-8', false),
+            'X-SM-Route-Status': 'closed',
+          },
+        });
+      }
+      return serveDirectoryRoute(
+        request,
+        url,
+        domain,
+        rawHost,
+        restPath,
+        prodEntry.origin,
+        { kind: 'prod', key: pKey, prefix: `/${pKey}` },
+        passThroughFn,
+        rewritePassFn,
+        isZh
+      );
+    }
   }
 
   // 8. Evaluate Root-Domain Gate Permission
   const vid = cookies.__sm_vid || randomVid();
   const needSetVid = !cookies.__sm_vid;
-  // Bucketing seed only (never used for auth/session verification).
   const secret = process.env.STEALTH_PREVIEW_SECRET || 'sm-ab-seed';
+  const isTestOpen = gate.mode === 'test_open';
+  const forceNoIndex = !primaryHost || isTestOpen || isShineMightPortalAdmin;
+
+  // In test_open or non-primary host, crawlers/indexers stay strictly blocked
+  if (forceNoIndex) {
+    if (pathname === '/robots.txt') {
+      return new Response(STRICT_ROBOTS_TXT, {
+        status: 200,
+        headers: securityHeaders('text/plain; charset=utf-8', false),
+      });
+    }
+    if ((pathname === '/sitemap.xml' || pathname.endsWith('.xml')) && !pathname.startsWith('/api/')) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: securityHeaders('text/plain; charset=utf-8', false),
+      });
+    }
+    if (!isAdminProxyUa && STRICT_CRAWLER_UA_RE.test(uaTrim)) {
+      return buildCrawlerBlockedResponse();
+    }
+  }
 
   let allowedThrough = false;
-  if (auth.ok || gate.mode === 'live' || gate.mode === 'ab_live') {
+  let viaDirSubresource = false;
+  if (auth.ok || isShineMightPortalAdmin || gate.mode === 'live' || gate.mode === 'ab_live' || isTestOpen) {
     allowedThrough = true;
   } else if (gate.mode === 'canary' && Number(gate.canary_percent) > 0) {
     const canaryBps = await computeBucketBps(secret, `canary|${domain}|${vid}`);
     if (canaryBps < Number(gate.canary_percent) * 100) {
       allowedThrough = true;
     }
+  } else if (
+    hasAnyDirEnabled(rs) &&
+    isSubresourceOrApiRequest(request, pathname) &&
+    cookies.__sm_dir_grant &&
+    (await verifyDirGrantCookie(domain, cookies.__sm_dir_grant))
+  ) {
+    // Allow CSS/JS/images/API calls made by an open /test, /test/<letter>, or /<letter> page even while root .com is OFF
+    allowedThrough = true;
+    viaDirSubresource = true;
   }
 
   // 9. Blocked -> Render Stealth Maintenance / Brand Page & Crawler Shields
   if (!allowedThrough) {
-    const isBrandMode = gate.mode === 'brand';
+    const isBrandMode = gate.mode === 'brand' && primaryHost;
     if (pathname === '/robots.txt') {
       if (isBrandMode) {
-        return new Response(
-          `User-agent: *\nAllow: /\nDisallow: /test\nDisallow: /__sm_\nSitemap: https://${publicHostForDomain(domain)}/sitemap.xml\n`,
-          { status: 200, headers: securityHeaders('text/plain; charset=utf-8', true) }
-        );
+        return new Response(buildPrimaryRobotsTxt(domain, rs), {
+          status: 200,
+          headers: securityHeaders('text/plain; charset=utf-8', true),
+        });
       }
       return new Response(STRICT_ROBOTS_TXT, {
         status: 200,
@@ -2308,9 +5549,9 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
   const isBu02 = gate.bu_code === 'BU-02' || BU02_DOMAINS.has(domain);
   const isSandbox = Boolean(isBu02 && gate.mode !== 'live');
 
-  // Protect /test/* from crawlers even when live
-  if (pathname === '/robots.txt' && (gate.mode === 'live' || gate.mode === 'ab_live')) {
-    return new Response(`User-agent: *\nAllow: /\nDisallow: /test\nDisallow: /__sm_\nSitemap: https://${publicHostForDomain(domain)}/sitemap.xml\n`, {
+  // Protect /test/* and all /<prod-letter>/* from crawlers even when root primary domain is live
+  if (pathname === '/robots.txt' && primaryHost && (gate.mode === 'live' || gate.mode === 'ab_live')) {
+    return new Response(buildPrimaryRobotsTxt(domain, rs), {
       status: 200,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
     });
@@ -2339,7 +5580,7 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
 
   const needsHtmlInjection =
     isHtmlNav &&
-    (auth.ok || gate.mode === 'ab_live' || gate.mode === 'canary' || Boolean(gate.ab_enabled) || Boolean(targetOriginUrl));
+    (forceNoIndex || auth.ok || gate.mode === 'ab_live' || gate.mode === 'canary' || Boolean(gate.ab_enabled) || Boolean(targetOriginUrl));
 
   // Fast zero-buffer pass-through for static assets, APIs, and pure live traffic without active experiment/preview
   if (!targetOriginUrl && !needsHtmlInjection) {
@@ -2348,27 +5589,30 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     applyBaselineSecurityHeaders(outHeaders);
     outHeaders.set('X-SM-Variant', activeVariant);
     if (isSandbox) outHeaders.set('X-SM-Sandbox', '1');
+    if (isTestOpen) outHeaders.set('X-SM-Access-Mode', 'test_open');
     if (needSetVid) {
       outHeaders.append('Set-Cookie', `__sm_vid=${vid}; Path=/; Max-Age=7776000; Secure; SameSite=Lax`);
     }
     if (cookies.__sm_v !== activeVariant) {
       outHeaders.append('Set-Cookie', `__sm_v=${activeVariant}; Path=/; Max-Age=86400; Secure; SameSite=Lax`);
     }
-    if (auth.ok) {
-      outHeaders.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-      outHeaders.set('Cache-Control', 'private, no-store, max-age=0');
+    if (auth.ok || forceNoIndex || viaDirSubresource) {
+      outHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+      if (!viaDirSubresource) {
+        outHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+      }
     }
     return new Response(baseRes.body, { status: baseRes.status, headers: outHeaders });
   }
 
-  // Perform internal fetch (for HTML Zero-CLS head script + TestFlight HUD injection OR custom variant origin proxy)
+  // Perform internal fetch (for HTML Zero-CLS head script + NoIndex injection OR custom variant origin proxy)
   try {
     const fetchUrl = targetOriginUrl ? targetOriginUrl.toString() : url.toString();
     const fwdHeaders = new Headers(request.headers);
     fwdHeaders.delete('accept-encoding');
     fwdHeaders.set('x-sm-variant', activeVariant);
     fwdHeaders.set('x-sm-exp-id', gate.exp_id || 'exp_v1');
-    fwdHeaders.set('x-sm-env', auth.ok ? 'test' : 'prod');
+    fwdHeaders.set('x-sm-env', auth.ok || isTestOpen ? 'test' : 'prod');
     if (isSandbox) fwdHeaders.set('x-sm-sandbox', 'true');
     if (targetOriginUrl) {
       fwdHeaders.set('Host', targetOriginUrl.host);
@@ -2392,29 +5636,33 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
     applyBaselineSecurityHeaders(outHeaders);
     outHeaders.set('X-SM-Variant', activeVariant);
     if (isSandbox) outHeaders.set('X-SM-Sandbox', '1');
+    if (isTestOpen) outHeaders.set('X-SM-Access-Mode', 'test_open');
     if (needSetVid) {
       outHeaders.append('Set-Cookie', `__sm_vid=${vid}; Path=/; Max-Age=7776000; Secure; SameSite=Lax`);
     }
     if (cookies.__sm_v !== activeVariant) {
       outHeaders.append('Set-Cookie', `__sm_v=${activeVariant}; Path=/; Max-Age=86400; Secure; SameSite=Lax`);
     }
-    if (auth.ok) {
-      outHeaders.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-      outHeaders.set('Cache-Control', 'private, no-store, max-age=0');
+    if (auth.ok || forceNoIndex) {
+      outHeaders.set('X-Robots-Tag', STRICT_NOINDEX_HEADER);
+      outHeaders.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
     }
 
     const ct = (upRes.headers.get('content-type') || '').toLowerCase();
-    if (isHtmlNav && ct.includes('text/html') && upRes.status >= 200 && upRes.status < 400) {
+    if (isHtmlNav && ct.includes('text/html') && upRes.status >= 200 && upRes.status < 300) {
       let html = await upRes.text();
+      if (forceNoIndex) {
+        html = injectStrictNoIndexIntoHtml(html);
+      }
       const headInject =
         `<script>window.__SM_AB__=${JSON.stringify({
           v: activeVariant,
           exp: gate.exp_id || 'exp_v1',
           mode: gate.mode,
-          env: auth.ok ? 'test' : 'prod',
+          env: auth.ok || isTestOpen ? 'test' : 'prod',
           sandbox: isSandbox,
         })};document.documentElement.dataset.smVariant=${JSON.stringify(activeVariant)};</script>` +
-        (gate.mode === 'ab_live' && !html.includes('rel="canonical"')
+        (gate.mode === 'ab_live' && !forceNoIndex && !html.includes('rel="canonical"')
           ? `<link rel="canonical" href="https://${publicHostForDomain(domain)}${pathname}" />`
           : '');
 
@@ -2455,7 +5703,12 @@ async function handleStandardStealthRequest(request, passThroughFn, masterAdminA
 }
 
 export async function middleware(request: NextRequest): Promise<Response> {
-  return handleStandardStealthRequest(request, () => NextResponse.next());
+  return handleStandardStealthRequest(
+    request,
+    () => NextResponse.next(),
+    undefined,
+    (rewrittenUrl) => NextResponse.rewrite(rewrittenUrl)
+  );
 }
 
 export const config = {
