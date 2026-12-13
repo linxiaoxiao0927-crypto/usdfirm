@@ -4,8 +4,8 @@
 - **Project**: `usdfirm` (USDF 稳定币)
 - **BU & Skill**: `BU-02` (`bu-02-finmatrix/usdfirm`) · `-`
 - **Freeze Status**: `FROZEN_FR`
-- **Last Updated**: `2026-12-02`
-- **Git Baseline**: `master @ aad16f2 (dirty: 28)`
+- **Last Updated**: `2026-12-13`
+- **Git Baseline**: `master @ aad16f2` (+ Public Wayback Snapshot `20261212232917`)
 
 ## Domain & Tech Stack
 - **Domain**: `usdfirm.com`
@@ -13,6 +13,7 @@
 
 ## Completed
 - Initialized baseline status tracking under ShineMight "1 + N" matrix sync (`FREEZE_REGISTRY.json` ref: `DEC-002`).
+- Verified public `web.archive.org` Wayback archive snapshot (`last_ts=20261212232917`) for physical isolation compliance evidence (`需专业人士复核`).
 
 ## In Progress / Mock
 - Frozen read-only per `FREEZE_REGISTRY.json` (`agentQuota=0`, `jurisdiction=overseas_usd`): 金融红线 (C4)：无稳定币发行/MSB/SVF 牌照，法律物理剥离并整站下线撤除公开招揽
